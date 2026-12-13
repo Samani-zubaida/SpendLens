@@ -1,6 +1,11 @@
-import { Resend } from "resend";
+import nodemailer from "nodemailer";
 import { z } from "zod";
-import { getResendServerConfig, type EmailConfigFailureCode } from "./config";
+import {
+  GMAIL_SMTP_HOST,
+  GMAIL_SMTP_PORT,
+  getGmailServerConfig,
+  type EmailConfigFailureCode,
+} from "./config";
 
 export const EmailReportSummarySnapshotSchema = z.object({
   calculationDate: z.string().trim().min(1),
@@ -35,7 +40,6 @@ export type SendReportEmailInput = z.input<typeof SendReportEmailInputSchema>;
 export type EmailFailureCode =
   | EmailConfigFailureCode
   | "INVALID_REQUEST"
-  | "RECIPIENT_RESTRICTED"
   | "EMAIL_AUTH_FAILED"
   | "UPSTREAM_RATE_LIMIT"
   | "EMAIL_REJECTED"
@@ -48,7 +52,6 @@ export type SendReportEmailResult =
       messageId: string;
       from: string;
       recipientEmail: string;
-      isSandboxTestSender: boolean;
     }
   | {
       ok: false;
@@ -56,24 +59,23 @@ export type SendReportEmailResult =
       code: EmailFailureCode;
       httpStatus: number;
       message: string;
-      isSandboxTestSender?: boolean;
     };
 
+export interface SmtpSendPayload {
+  from: string;
+  to: string;
+  subject: string;
+  html: string;
+  text: string;
+}
+
+export interface SmtpSendResponse {
+  messageId?: string;
+  rejected?: Array<string | { address?: string }>;
+}
+
 export interface EmailSendTransport {
-  send(payload: {
-    from: string;
-    to: string;
-    subject: string;
-    html: string;
-    text: string;
-  }): Promise<{
-    data: { id: string } | null;
-    error: {
-      name?: string;
-      statusCode: number | null;
-      message: string;
-    } | null;
-  }>;
+  send(payload: SmtpSendPayload): Promise<SmtpSendResponse>;
 }
 
 let overrideTransportForTesting: EmailSendTransport | null = null;
@@ -84,25 +86,46 @@ export function setEmailTransportForTesting(
   overrideTransportForTesting = transport;
 }
 
-function createSdkTransport(apiKey: string): EmailSendTransport {
-  const resend = new Resend(apiKey);
+/**
+ * Creates a short-lived, non-pooled Nodemailer SMTP transport over TLS (port 465)
+ * for Vercel serverless execution. Closes the socket immediately after sending.
+ */
+function createGmailSmtpTransport(params: {
+  user: string;
+  appPassword: string;
+}): EmailSendTransport {
   return {
     async send(payload) {
-      const response = await resend.emails.send(payload);
-      if (response.error) {
+      const transporter = nodemailer.createTransport({
+        host: GMAIL_SMTP_HOST,
+        port: GMAIL_SMTP_PORT,
+        secure: true,
+        pool: false,
+        connectionTimeout: 10_000,
+        greetingTimeout: 10_000,
+        socketTimeout: 15_000,
+        auth: {
+          user: params.user,
+          pass: params.appPassword,
+        },
+      });
+
+      try {
+        const info = await transporter.sendMail({
+          from: payload.from,
+          to: payload.to,
+          subject: payload.subject,
+          html: payload.html,
+          text: payload.text,
+        });
+
         return {
-          data: null,
-          error: {
-            name: response.error.name,
-            statusCode: response.error.statusCode,
-            message: response.error.message,
-          },
+          messageId: info.messageId,
+          rejected: info.rejected,
         };
+      } finally {
+        transporter.close();
       }
-      return {
-        data: response.data ? { id: response.data.id } : null,
-        error: null,
-      };
     },
   };
 }
@@ -129,7 +152,6 @@ export function buildReportEmailContent(input: {
   recipientName?: string;
   reportUrl?: string;
   summary?: EmailReportSummarySnapshot;
-  isSandboxTestSender: boolean;
 }): {
   subject: string;
   html: string;
@@ -142,10 +164,6 @@ export function buildReportEmailContent(input: {
   const subject = input.summary
     ? `SpendLens Cost Intelligence Report — Est. ${formatUsdForEmail(input.summary.totalMonthlySavings)}/mo Savings`
     : "SpendLens Cost Intelligence — Test Report Email";
-
-  const sandboxBannerText = input.isSandboxTestSender
-    ? "Development/test mode: sent via Resend onboarding@resend.dev. Sending to arbitrary recipients requires a verified custom domain."
-    : "";
 
   const summaryHtml = input.summary
     ? `
@@ -181,7 +199,7 @@ export function buildReportEmailContent(input: {
       }
       <p style="font-size:12px;color:#6b7280;">Pricing reference date: ${escapeHtml(input.summary.calculationDate)}</p>
     `
-    : `<p style="font-size:14px;color:#374151;">This is a test transactional email confirming that your SpendLens Resend server integration is active.</p>`;
+    : `<p style="font-size:14px;color:#374151;">This is a test transactional email confirming that your SpendLens Gmail SMTP integration is active.</p>`;
 
   const reportLinkHtml = input.reportUrl
     ? `<p style="margin:20px 0;"><a href="${escapeHtml(input.reportUrl)}" style="display:inline-block;background:#111827;color:#ffffff;text-decoration:none;padding:10px 18px;border-radius:6px;font-size:14px;font-weight:600;">View Full SpendLens Report</a></p>`
@@ -194,11 +212,7 @@ export function buildReportEmailContent(input: {
       <p style="font-size:14px;color:#111827;">${escapeHtml(greeting)}</p>
       ${summaryHtml}
       ${reportLinkHtml}
-      ${
-        sandboxBannerText
-          ? `<p style="margin-top:24px;padding-top:12px;border-top:1px solid #e5e7eb;font-size:12px;color:#6b7280;">${escapeHtml(sandboxBannerText)}</p>`
-          : ""
-      }
+      <p style="margin-top:24px;padding-top:12px;border-top:1px solid #e5e7eb;font-size:12px;color:#6b7280;">Estimates are computed deterministically from supplied workload parameters and verified model pricing.</p>
     </div>
   `.trim();
 
@@ -217,10 +231,11 @@ export function buildReportEmailContent(input: {
           `Pricing Reference Date: ${input.summary.calculationDate}`,
         ]
       : [
-          "This is a test transactional email confirming that your SpendLens Resend server integration is active.",
+          "This is a test transactional email confirming that your SpendLens Gmail SMTP integration is active.",
         ]),
     ...(input.reportUrl ? ["", `View Report: ${input.reportUrl}`] : []),
-    ...(sandboxBannerText ? ["", sandboxBannerText] : []),
+    "",
+    "Estimates are computed deterministically from supplied workload parameters and verified model pricing.",
   ];
 
   return {
@@ -230,68 +245,71 @@ export function buildReportEmailContent(input: {
   };
 }
 
-export function classifyResendApiError(
-  error: {
-    name?: string;
-    statusCode: number | null;
-    message: string;
-  },
-  isSandboxTestSender: boolean
-): {
+export function classifySmtpError(error: unknown): {
   code: EmailFailureCode;
   httpStatus: number;
   message: string;
 } {
-  const lowerMsg = error.message.toLowerCase();
-  const statusCode = error.statusCode;
+  const errObj =
+    typeof error === "object" && error !== null
+      ? (error as {
+          code?: string;
+          responseCode?: number;
+          message?: string;
+        })
+      : null;
+
+  const errCode = (errObj?.code ?? "").toUpperCase();
+  const responseCode =
+    typeof errObj?.responseCode === "number" ? errObj.responseCode : null;
+  const lowerMsg = (errObj?.message ?? "").toLowerCase();
 
   if (
-    statusCode === 403 ||
-    lowerMsg.includes("only send testing emails to your own email address") ||
-    lowerMsg.includes("verify a domain") ||
-    lowerMsg.includes("domain is not verified")
-  ) {
-    return {
-      code: "RECIPIENT_RESTRICTED",
-      httpStatus: 403,
-      message: isSandboxTestSender
-        ? "Resend blocked delivery because development mode (onboarding@resend.dev) can only send to the email address registered with your Resend account. Test with your Resend account email, or verify a custom domain in Resend and update RESEND_FROM_EMAIL to send to arbitrary users."
-        : "Resend rejected the sender or recipient domain (403). Confirm your sending domain is verified in Resend before emailing arbitrary recipients.",
-    };
-  }
-
-  if (
-    statusCode === 401 ||
-    lowerMsg.includes("api key") ||
-    lowerMsg.includes("unauthorized")
+    errCode === "EAUTH" ||
+    responseCode === 535 ||
+    responseCode === 534 ||
+    lowerMsg.includes("invalid login") ||
+    lowerMsg.includes("username and password not accepted") ||
+    lowerMsg.includes("application-specific password required")
   ) {
     return {
       code: "EMAIL_AUTH_FAILED",
       httpStatus: 502,
       message:
-        "Resend authentication failed on the server. Check RESEND_API_KEY configuration.",
-    };
-  }
-
-  if (statusCode === 429 || error.name === "rate_limit_exceeded") {
-    return {
-      code: "UPSTREAM_RATE_LIMIT",
-      httpStatus: 429,
-      message:
-        "Resend rate limit reached. Wait a moment and try sending the email again.",
+        "Gmail SMTP authentication failed on the server. Verify GMAIL_USER and GMAIL_APP_PASSWORD configuration.",
     };
   }
 
   if (
-    statusCode === 400 ||
-    statusCode === 422 ||
-    error.name === "validation_error" ||
-    error.name === "invalid_from_address"
+    responseCode === 421 ||
+    responseCode === 454 ||
+    lowerMsg.includes("daily user sending limit") ||
+    lowerMsg.includes("too many login attempts") ||
+    lowerMsg.includes("try again later")
+  ) {
+    return {
+      code: "UPSTREAM_RATE_LIMIT",
+      httpStatus: 429,
+      message:
+        "Gmail SMTP sending limit reached temporarily. Wait a moment before retrying.",
+    };
+  }
+
+  if (
+    errCode === "EENVELOPE" ||
+    errCode === "ERECIPIENT" ||
+    responseCode === 550 ||
+    responseCode === 553 ||
+    responseCode === 501 ||
+    lowerMsg.includes("no recipients defined") ||
+    lowerMsg.includes("recipient address rejected") ||
+    lowerMsg.includes("invalid recipient")
   ) {
     return {
       code: "EMAIL_REJECTED",
       httpStatus: 422,
-      message: `Resend rejected the email request: ${error.message}`,
+      message:
+        "Gmail SMTP rejected the recipient email address. Confirm the address is valid and deliverable.",
     };
   }
 
@@ -299,13 +317,13 @@ export function classifyResendApiError(
     code: "EMAIL_DELIVERY_FAILED",
     httpStatus: 502,
     message:
-      "Resend could not deliver the email right now. Your report data remains unaffected.",
+      "Gmail SMTP could not deliver the email right now. Your report data remains unaffected.",
   };
 }
 
 /**
- * Server-only transactional report email sender.
- * Never returns ok/sent when Resend returns an error or omits an email ID.
+ * Server-only transactional report email sender powered by Gmail SMTP + Nodemailer.
+ * Always sends from the authenticated `GMAIL_USER` and never leaks SMTP credentials.
  */
 export async function sendReportEmail(
   rawInput: unknown,
@@ -330,7 +348,7 @@ export async function sendReportEmail(
     };
   }
 
-  const config = getResendServerConfig();
+  const config = getGmailServerConfig();
   if (!config.ok) {
     return {
       ok: false,
@@ -345,13 +363,15 @@ export async function sendReportEmail(
     recipientName: parsedInput.data.recipientName,
     reportUrl: parsedInput.data.reportUrl,
     summary: parsedInput.data.summary,
-    isSandboxTestSender: config.isSandboxTestSender,
   });
 
   const transport =
     dependencies?.transport ??
     overrideTransportForTesting ??
-    createSdkTransport(config.apiKey);
+    createGmailSmtpTransport({
+      user: config.user,
+      appPassword: config.appPassword,
+    });
 
   try {
     const response = await transport.send({
@@ -362,50 +382,44 @@ export async function sendReportEmail(
       text: content.text,
     });
 
-    if (response.error) {
-      const classified = classifyResendApiError(
-        response.error,
-        config.isSandboxTestSender
-      );
+    if (response.rejected && response.rejected.length > 0) {
       return {
         ok: false,
         status: "failed",
-        code: classified.code,
-        httpStatus: classified.httpStatus,
-        message: classified.message,
-        isSandboxTestSender: config.isSandboxTestSender,
+        code: "EMAIL_REJECTED",
+        httpStatus: 422,
+        message:
+          "Gmail SMTP rejected the recipient email address. Confirm the address is valid and deliverable.",
       };
     }
 
-    if (!response.data?.id) {
+    const messageId = response.messageId?.trim();
+    if (!messageId) {
       return {
         ok: false,
         status: "failed",
         code: "EMAIL_DELIVERY_FAILED",
         httpStatus: 502,
         message:
-          "Resend did not return an email delivery ID, so delivery could not be confirmed.",
-        isSandboxTestSender: config.isSandboxTestSender,
+          "Gmail SMTP did not return a message delivery ID, so delivery could not be confirmed.",
       };
     }
 
     return {
       ok: true,
       status: "sent",
-      messageId: response.data.id,
+      messageId,
       from: config.from,
       recipientEmail: parsedInput.data.recipientEmail,
-      isSandboxTestSender: config.isSandboxTestSender,
     };
-  } catch {
+  } catch (err) {
+    const classified = classifySmtpError(err);
     return {
       ok: false,
       status: "failed",
-      code: "EMAIL_DELIVERY_FAILED",
-      httpStatus: 502,
-      message:
-        "Network or service error while communicating with Resend. Email was not sent.",
-      isSandboxTestSender: config.isSandboxTestSender,
+      code: classified.code,
+      httpStatus: classified.httpStatus,
+      message: classified.message,
     };
   }
 }

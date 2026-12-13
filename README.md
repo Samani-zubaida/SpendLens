@@ -11,10 +11,10 @@
 - **Validation:** Zod
 - **Visualizations:** Recharts
 - **Testing:** Vitest
-- **Planned Integrations (Phases 3–6):**
+- **Integrations:**
   - **Gemini API** for natural-language workload extraction (structured JSON)
   - **Supabase PostgreSQL** for leads, privacy-safe public reports, rate limits, and daily spend tracking
-  - **Resend** for transactional report emails
+  - **Gmail SMTP (Nodemailer)** for transactional report emails
   - **GitHub Actions** for CI & **Vercel** for deployment
 
 ---
@@ -42,19 +42,19 @@ cp .env.example .env.local
 
 > `.env.local` is ignored by Git. Never commit real API keys or service-role credentials.
 
-### Email Configuration (Resend Development / Test Mode vs. Custom Domain)
+### Email Configuration (Gmail SMTP via Nodemailer)
 
-SpendLens sends transactional report emails exclusively from server-side code (`src/lib/email/` and `POST /api/email/test`) using `RESEND_API_KEY` and `RESEND_FROM_EMAIL`.
+SpendLens sends transactional report emails exclusively from server-side code (`src/lib/email/`, `POST /api/email/test`, and `POST /api/reports`) using **Nodemailer** over Gmail SMTP (`smtp.gmail.com`, port `465`, TLS `secure: true`, `pool: false` for Vercel serverless compatibility).
 
-- **Development / test mode (no custom domain required):**
+- **Server-only credentials:**
   ```env
-  RESEND_FROM_EMAIL="SpendLens <onboarding@resend.dev>"
+  GMAIL_USER=your-gmail-address@gmail.com
+  GMAIL_APP_PASSWORD=your_16_char_google_app_password
+  EMAIL_FROM_NAME=SpendLens
   ```
-  > **Important Recipient Restriction:** While using Resend's `onboarding@resend.dev` test sender, Resend allows email delivery **only to the email address registered on your Resend account**. Attempting to send to any other address returns a `403` validation error, which SpendLens surfaces explicitly instead of reporting success.
-- **Production / sending to arbitrary users:**
-  1. Add and verify your own custom domain (DNS records) in your Resend dashboard.
-  2. Update `RESEND_FROM_EMAIL` in your environment variables (e.g., `SpendLens <reports@yourdomain.com>`). No application code changes are required.
-- **Report safety:** Saved reports and workspace data remain preserved even when Resend rejects or fails an email delivery attempt.
+- **Sender integrity:** `GMAIL_USER` is always used as the authenticated sender address (`SpendLens <GMAIL_USER>`); arbitrary client-supplied sender addresses are never accepted.
+- **Recipient support:** Emails can be sent to any syntactically valid recipient email address, subject to Gmail sending limits and policies.
+- **Report safety:** Saved reports and workspace data remain preserved in Supabase even if Gmail SMTP fails or rejects a delivery attempt.
 
 ### 4. Available Scripts
 
@@ -105,12 +105,12 @@ SpendLens sends transactional report emails exclusively from server-side code (`
 Copy `.env.example` to `.env.local` and configure:
 - `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY`
 - `GEMINI_API_KEY`, `GEMINI_MODEL`, `LLM_DAILY_SPEND_CAP_USD`
-- `RESEND_API_KEY`, `RESEND_FROM_EMAIL` (`SpendLens <onboarding@resend.dev>` in test mode)
+- `GMAIL_USER`, `GMAIL_APP_PASSWORD`, `EMAIL_FROM_NAME` (optional, defaults to `SpendLens`)
 - `NEXT_PUBLIC_APP_URL` (production origin such as `https://spendlens.yourdomain.com`; leave empty locally unless testing canonical tags)
 
 ### Testing Report Sharing & Social Previews Locally
 1. Run `npm run dev` (or `npm run build && npm run start`).
-2. Add a workload, click **Calculate Savings**, and submit **Save Report** (even if `RESEND_FROM_EMAIL=SpendLens <onboarding@resend.dev>` rejects an arbitrary email, the report remains saved and reveals **Copy Link**, **Share**, and **Open Report**).
+2. Add a workload, click **Calculate Savings**, and submit **Save Report** (even if SMTP delivery fails, the report remains saved and reveals **Copy Link**, **Share**, and **Open Report**).
 3. Open `/report/<publicId>` and inspect `<head>` meta tags (`og:title`, `og:description`, `og:image`, `twitter:card`) and visit `/report/<publicId>/opengraph-image` directly in the browser to confirm the `1200×630` PNG renders cleanly.
 4. Once deployed to a public HTTPS URL (with `NEXT_PUBLIC_APP_URL` configured), validate live crawler previews using the Facebook Sharing Debugger or X/LinkedIn Card Validators.
 
@@ -126,5 +126,5 @@ Copy `.env.example` to `.env.local` and configure:
 - **Phase 3 (Complete):** Deterministic cost & optimization engine (`src/lib/engine/`), non-overlapping lever stacking, and `ENGINE_METHODOLOGY.md`.
 - **Phase 4 (Complete):** Gemini structured JSON intake (`src/lib/ai/`, `/api/ai/extract`), human review panel, and `PROMPTS.md`.
 - **Phase 5 (Complete):** Connected workload management, `localStorage` persistence, optimization controls, and Recharts Results Dashboard.
-- **Phase 6 (Complete):** Supabase PostgreSQL schema & RPCs, persistent fixed-window rate limiting, atomic `$5/day` Gemini budget guard, Resend email integration, and `POST /api/reports` lead capture.
+- **Phase 6 (Complete):** Supabase PostgreSQL schema & RPCs, persistent fixed-window rate limiting, atomic `$5/day` Gemini budget guard, transactional email integration (migrated to Gmail SMTP / Nodemailer), and `POST /api/reports` lead capture.
 - **Phase 7 (Complete):** Public share pages (`/report/[publicId]`), dynamic metadata & `1200×630` Open Graph images, dashboard sharing controls, GitHub Actions CI, and updated documentation.

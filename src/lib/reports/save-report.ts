@@ -42,13 +42,11 @@ export type SaveAndEmailReportResponse =
         | {
             status: "sent";
             messageId: string | null;
-            isSandboxTestSender?: boolean;
           }
         | {
             status: "failed";
             code: string;
             message: string;
-            isSandboxTestSender?: boolean;
           }
         | {
             status: "pending";
@@ -301,7 +299,6 @@ export async function saveAndEmailReport(
           email: {
             status: "sent",
             messageId: dispatchOutcome.email.messageId,
-            isSandboxTestSender: dispatchOutcome.email.isSandboxTestSender,
           },
         };
       }
@@ -324,7 +321,6 @@ export async function saveAndEmailReport(
           status: "failed",
           code: dispatchOutcome.email.code,
           message: dispatchOutcome.email.message,
-          isSandboxTestSender: dispatchOutcome.email.isSandboxTestSender,
         },
       };
     } catch (err) {

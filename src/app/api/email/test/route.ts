@@ -122,9 +122,6 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
         status: "failed",
         code: result.code,
         message: result.message,
-        ...(result.isSandboxTestSender !== undefined
-          ? { isSandboxTestSender: result.isSandboxTestSender }
-          : {}),
       },
       {
         status: result.httpStatus,
@@ -139,7 +136,6 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       status: "sent",
       messageId: result.messageId,
       recipientEmail: result.recipientEmail,
-      isSandboxTestSender: result.isSandboxTestSender,
     },
     {
       status: 200,

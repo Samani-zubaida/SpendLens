@@ -269,7 +269,7 @@ describe("Phase 7 public report retrieval, privacy, Open Graph, and sharing", ()
     expect(fallbackOg.title).toContain("SpendLens");
   });
 
-  it("preserves public shareable URL access even when Resend delivery fails, and resolves dashboard share URLs", async () => {
+  it("preserves public shareable URL access even when Gmail SMTP delivery fails, and resolves dashboard share URLs", async () => {
     process.env.NEXT_PUBLIC_APP_URL = "https://spendlens.meterline.dev";
     const options = createDefaultEngineOptions("2026-12-13");
 
@@ -324,9 +324,9 @@ describe("Phase 7 public report retrieval, privacy, Open Graph, and sharing", ()
         sendEmailFn: async () => ({
           ok: false,
           status: "failed",
-          code: "RECIPIENT_RESTRICTED",
-          httpStatus: 403,
-          message: "Sandbox restricted.",
+          code: "EMAIL_DELIVERY_FAILED",
+          httpStatus: 502,
+          message: "SMTP transport error.",
         }),
       }
     );

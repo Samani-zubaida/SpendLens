@@ -2,29 +2,27 @@ import { z } from "zod";
 
 const EmailAddressSchema = z.string().trim().email();
 
+export const DEFAULT_EMAIL_FROM_NAME = "SpendLens";
+export const GMAIL_SMTP_HOST = "smtp.gmail.com";
+export const GMAIL_SMTP_PORT = 465;
+
 export type EmailConfigFailureCode =
   | "EMAIL_NOT_CONFIGURED"
   | "INVALID_SENDER_CONFIG";
 
-export type ResendServerConfigResult =
+export type GmailServerConfigResult =
   | {
       ok: true;
-      apiKey: string;
+      user: string;
+      appPassword: string;
+      fromName: string;
       from: string;
-      fromEmail: string;
-      isSandboxTestSender: boolean;
     }
   | {
       ok: false;
       code: EmailConfigFailureCode;
       message: string;
     };
-
-export interface ParsedSenderAddress {
-  from: string;
-  email: string;
-  isSandboxTestSender: boolean;
-}
 
 function assertServerSideOnly(): void {
   if (typeof window !== "undefined") {
@@ -35,138 +33,86 @@ function assertServerSideOnly(): void {
 }
 
 /**
- * Parses `RESEND_FROM_EMAIL`, supporting either `"Display Name <email@domain>"`
- * or `"email@domain"`. Never invents a fallback sender address if unset.
+ * Sanitizes an optional sender display name against CRLF or angle-bracket
+ * header injection, falling back to `SpendLens` when blank or omitted.
  */
-export function parseConfiguredSenderAddress(
-  rawSender: string | undefined
-): ParsedSenderAddress | null {
-  if (!rawSender) {
-    return null;
+export function sanitizeEmailFromName(rawName: string | undefined): string {
+  if (!rawName) {
+    return DEFAULT_EMAIL_FROM_NAME;
   }
 
-  const trimmed = rawSender.trim();
-  if (trimmed.length === 0) {
-    return null;
-  }
+  const cleaned = rawName
+    .replace(/[\r\n<>"]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
 
-  // Strip surrounding quotes if present in raw env entries
-  const unquoted =
-    (trimmed.startsWith('"') && trimmed.endsWith('"')) ||
-    (trimmed.startsWith("'") && trimmed.endsWith("'"))
-      ? trimmed.slice(1, -1).trim()
-      : trimmed;
-
-  if (unquoted.length === 0) {
-    return null;
-  }
-
-  const bracketMatch = /^([^<>]+)<\s*([^<>\s]+)\s*>$/.exec(unquoted);
-  if (bracketMatch) {
-    const displayName = bracketMatch[1]?.trim();
-    const candidateEmail = bracketMatch[2]?.trim();
-    const parsedEmail = EmailAddressSchema.safeParse(candidateEmail);
-    if (!displayName || !parsedEmail.success) {
-      return null;
-    }
-    const normalizedEmail = parsedEmail.data.toLowerCase();
-    return {
-      from: `${displayName} <${parsedEmail.data}>`,
-      email: normalizedEmail,
-      isSandboxTestSender: isResendTestDomainEmail(normalizedEmail),
-    };
-  }
-
-  const plainEmail = EmailAddressSchema.safeParse(unquoted);
-  if (!plainEmail.success) {
-    return null;
-  }
-
-  const normalizedEmail = plainEmail.data.toLowerCase();
-  return {
-    from: plainEmail.data,
-    email: normalizedEmail,
-    isSandboxTestSender: isResendTestDomainEmail(normalizedEmail),
-  };
-}
-
-export function isResendTestDomainEmail(email: string): boolean {
-  const lower = email.trim().toLowerCase();
-  return lower === "onboarding@resend.dev" || lower.endsWith("@resend.dev");
+  return cleaned.length > 0 ? cleaned : DEFAULT_EMAIL_FROM_NAME;
 }
 
 /**
- * Reads RESEND_API_KEY and RESEND_FROM_EMAIL strictly on the server.
- * Does not synthesize a sender address if RESEND_FROM_EMAIL is omitted.
+ * Formats `"Display Name <user@gmail.com>"` using the authenticated `GMAIL_USER`.
  */
-export function getResendServerConfig(): ResendServerConfigResult {
+export function formatAuthenticatedSender(
+  gmailUser: string,
+  fromName: string = DEFAULT_EMAIL_FROM_NAME
+): string {
+  const safeName = sanitizeEmailFromName(fromName);
+  return `${safeName} <${gmailUser.trim()}>`;
+}
+
+/**
+ * Reads `GMAIL_USER`, `GMAIL_APP_PASSWORD`, and optional `EMAIL_FROM_NAME`
+ * strictly on the server. Never accepts client-supplied sender addresses and
+ * never exposes credentials.
+ */
+export function getGmailServerConfig(): GmailServerConfigResult {
   assertServerSideOnly();
 
-  const apiKey = process.env.RESEND_API_KEY?.trim();
-  if (!apiKey) {
+  const rawUser = process.env.GMAIL_USER?.trim();
+  const appPassword = process.env.GMAIL_APP_PASSWORD?.trim();
+
+  if (!rawUser || !appPassword) {
     return {
       ok: false,
       code: "EMAIL_NOT_CONFIGURED",
       message:
-        "Email delivery is unavailable because RESEND_API_KEY is not configured on the server.",
+        "Email delivery is unavailable because GMAIL_USER or GMAIL_APP_PASSWORD is not configured on the server.",
     };
   }
 
-  const rawFrom = process.env.RESEND_FROM_EMAIL?.trim();
-  if (!rawFrom) {
+  const parsedUser = EmailAddressSchema.safeParse(rawUser);
+  if (!parsedUser.success) {
     return {
       ok: false,
       code: "INVALID_SENDER_CONFIG",
       message:
-        'RESEND_FROM_EMAIL is not configured. Set RESEND_FROM_EMAIL="SpendLens <onboarding@resend.dev>" for Resend test mode or use your verified custom domain.',
+        "GMAIL_USER is not a valid email address. Configure GMAIL_USER with your Gmail address on the server.",
     };
   }
 
-  const parsedSender = parseConfiguredSenderAddress(rawFrom);
-  if (!parsedSender) {
-    return {
-      ok: false,
-      code: "INVALID_SENDER_CONFIG",
-      message:
-        'RESEND_FROM_EMAIL has an invalid format. Expected "SpendLens <onboarding@resend.dev>" or a valid sender address on a verified domain.',
-    };
-  }
+  const fromName = sanitizeEmailFromName(process.env.EMAIL_FROM_NAME);
+  const user = parsedUser.data;
 
   return {
     ok: true,
-    apiKey,
-    from: parsedSender.from,
-    fromEmail: parsedSender.email,
-    isSandboxTestSender: parsedSender.isSandboxTestSender,
+    user,
+    appPassword,
+    fromName,
+    from: formatAuthenticatedSender(user, fromName),
   };
 }
 
 /**
- * Returns non-secret sender mode metadata safe for UI display.
+ * Returns non-secret configuration readiness for server diagnostics.
  */
-export function getPublicEmailSenderStatus(): {
+export function getPublicEmailConfigStatus(): {
   configured: boolean;
-  senderConfigured: boolean;
-  isSandboxTestSender: boolean;
-  mode: "development_sandbox" | "custom_domain" | "unconfigured";
+  provider: "gmail_smtp";
 } {
   assertServerSideOnly();
-
-  const apiKeyPresent = Boolean(process.env.RESEND_API_KEY?.trim());
-  const parsedSender = parseConfiguredSenderAddress(
-    process.env.RESEND_FROM_EMAIL
-  );
-
-  const mode = !parsedSender
-    ? "unconfigured"
-    : parsedSender.isSandboxTestSender
-      ? "development_sandbox"
-      : "custom_domain";
-
+  const cfg = getGmailServerConfig();
   return {
-    configured: apiKeyPresent && parsedSender !== null,
-    senderConfigured: parsedSender !== null,
-    isSandboxTestSender: parsedSender?.isSandboxTestSender ?? false,
-    mode,
+    configured: cfg.ok,
+    provider: "gmail_smtp",
   };
 }

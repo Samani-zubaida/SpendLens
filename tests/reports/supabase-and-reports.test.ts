@@ -169,7 +169,8 @@ describe("Phase 6 Supabase integration, report saving, lead capture & security",
         "utf8"
       );
       expect(content).not.toContain("SUPABASE_SECRET_KEY");
-      expect(content).not.toContain("RESEND_API_KEY");
+      expect(content).not.toContain("GMAIL_APP_PASSWORD");
+      expect(content).not.toContain("GMAIL_USER");
       expect(content).not.toContain("GEMINI_API_KEY");
     }
   });
@@ -256,7 +257,7 @@ describe("Phase 6 Supabase integration, report saving, lead capture & security",
     expect(lead.email).toBe("founder@example.com");
   });
 
-  it("ignores tampered client calculations, recalculates deterministically, strips PII from report data, and emails via Resend", async () => {
+  it("ignores tampered client calculations, recalculates deterministically, strips PII from report data, and emails via Gmail SMTP", async () => {
     const { repo, reports, leads } = createMemoryReportsRepository();
     const options = createDefaultEngineOptions("2026-12-13");
     const expectedEngineResult = calculateOptimizedPortfolio({
@@ -285,10 +286,9 @@ describe("Phase 6 Supabase integration, report saving, lead capture & security",
         sendEmailFn: async (input) => ({
           ok: true,
           status: "sent",
-          messageId: "msg_resend_01",
-          from: "SpendLens <onboarding@resend.dev>",
+          messageId: "msg_smtp_01",
+          from: "SpendLens <sender@gmail.com>",
           recipientEmail: input.recipientEmail,
-          isSandboxTestSender: true,
         }),
       }
     );
@@ -302,8 +302,7 @@ describe("Phase 6 Supabase integration, report saving, lead capture & security",
     expect(outcome.leadSaved).toBe(true);
     expect(outcome.email).toEqual({
       status: "sent",
-      messageId: "msg_resend_01",
-      isSandboxTestSender: true,
+      messageId: "msg_smtp_01",
     });
 
     // Server recalculated totals match deterministic engine, NOT tampered client input
@@ -326,27 +325,25 @@ describe("Phase 6 Supabase integration, report saving, lead capture & security",
     expect(leads[0]?.reportId).toBe(reports[0]?.id);
     expect(leads[0]?.email).toBe("owner@example.com");
     expect(leads[0]?.emailDeliveryStatus).toBe("sent");
-    expect(leads[0]?.emailMessageId).toBe("msg_resend_01");
+    expect(leads[0]?.emailMessageId).toBe("msg_smtp_01");
   });
 
-  it("keeps report and lead saved when Resend returns 403 recipient restriction", async () => {
-    process.env.RESEND_API_KEY = "re_test_key";
-    process.env.RESEND_FROM_EMAIL = "SpendLens <onboarding@resend.dev>";
+  it("keeps report and lead saved when Gmail SMTP fails", async () => {
+    process.env.GMAIL_USER = "spendlens-sender@gmail.com";
+    process.env.GMAIL_APP_PASSWORD = "test-app-password";
 
     const { repo, reports, leads } = createMemoryReportsRepository();
     const options = createDefaultEngineOptions("2026-12-13");
 
     setEmailTransportForTesting({
       async send() {
-        return {
-          data: null,
-          error: {
-            name: "validation_error",
-            statusCode: 403,
-            message:
-              "You can only send testing emails to your own email address.",
-          },
+        const err = new Error("535 invalid login") as Error & {
+          code: string;
+          responseCode: number;
         };
+        err.code = "EAUTH";
+        err.responseCode = 535;
+        throw err;
       },
     });
 
@@ -361,7 +358,7 @@ describe("Phase 6 Supabase integration, report saving, lead capture & security",
       body: JSON.stringify({
         workloads: [SAMPLE_WORKLOAD],
         options,
-        idempotencyKey: "submit_key_403_test",
+        idempotencyKey: "submit_key_smtp_fail_test",
         lead: {
           email: "arbitrary-recipient@example.com",
         },
@@ -381,13 +378,13 @@ describe("Phase 6 Supabase integration, report saving, lead capture & security",
     expect(body.reportSaved).toBe(true);
     expect(body.leadSaved).toBe(true);
     expect(body.email.status).toBe("failed");
-    expect(body.email.code).toBe("RECIPIENT_RESTRICTED");
+    expect(body.email.code).toBe("EMAIL_AUTH_FAILED");
 
     // Both report and lead stayed in database!
     expect(reports).toHaveLength(1);
     expect(leads).toHaveLength(1);
     expect(leads[0]?.emailDeliveryStatus).toBe("failed");
-    expect(leads[0]?.emailErrorCode).toBe("RECIPIENT_RESTRICTED");
+    expect(leads[0]?.emailErrorCode).toBe("EMAIL_AUTH_FAILED");
   });
 
   it("prevents duplicate submissions via idempotencyKey without re-saving or re-emailing", async () => {
@@ -401,9 +398,8 @@ describe("Phase 6 Supabase integration, report saving, lead capture & security",
         ok: true as const,
         status: "sent" as const,
         messageId: "msg_dedup_1",
-        from: "SpendLens <onboarding@resend.dev>",
+        from: "SpendLens <spendlens-sender@gmail.com>",
         recipientEmail: "owner@example.com",
-        isSandboxTestSender: true,
       };
     };
 

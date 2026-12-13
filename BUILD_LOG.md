@@ -25,9 +25,9 @@ Chronological log of architectural and implementation milestones across Phases 1
 - Added safe Zod-validated `localStorage` persistence (`storage.ts`), inline workload editing/deletion (`WorkloadListSection`), engine-aligned settings (`OptimizationSettingsPanel`), and explicit **Calculate Savings** execution (`workspace-state.ts`).
 - Built `ResultsDashboard`, `dashboard-selectors.ts`, and `SavingsCharts` (3 Recharts visualizations) enforcing `$50` / `$1,000` business messaging and incomplete-pricing warnings.
 
-## Phase 6 — Supabase Backend, Persistent Guards, Resend Email & Lead Capture
+## Phase 6 — Supabase Backend, Persistent Guards, Transactional Email & Lead Capture
 - Added `@supabase/supabase-js` and server-only client/repository (`src/lib/db/supabase.ts`, `src/lib/db/reports.ts`).
-- Configured Resend (`resend` SDK, `src/lib/email/`, `POST /api/email/test`) in development/test mode (`RESEND_FROM_EMAIL=SpendLens <onboarding@resend.dev>`) with strict error classification and persistence isolation.
+- Implemented transactional report email delivery (`src/lib/email/`, `POST /api/email/test`) and subsequently migrated from Resend to **Gmail SMTP via Nodemailer** (`smtp.gmail.com:465` TLS, `pool: false` for Vercel serverless compatibility, using `GMAIL_USER`, `GMAIL_APP_PASSWORD`, and optional `EMAIL_FROM_NAME`) with strict error classification and persistence isolation.
 - Created SQL migration `supabase/migrations/202612130001_spendlens_phase6.sql` (`reports`, `leads`, `rate_limits`, `gemini_daily_budgets`, `gemini_usage`, and atomic `FOR UPDATE` PostgreSQL RPCs) and applied it to the live Supabase project.
 - Replaced in-memory runtime guards with Supabase-backed `SupabaseRateLimitStore` and atomic `SupabaseDailySpendStore`, implemented `POST /api/reports` with server-side recalculation, and added `SaveReportCard`.
 

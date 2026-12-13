@@ -211,7 +211,7 @@ export function SaveReportCard({
         <p className="text-xs text-muted-foreground">
           Persists your workloads and server-recalculated cost intelligence
           report to Supabase PostgreSQL, associates your contact details
-          privately, and emails a summary via Resend.
+          privately, and emails a summary via Gmail SMTP.
         </p>
       </div>
 
@@ -346,9 +346,8 @@ export function SaveReportCard({
 
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
           <p className="text-[11px] text-muted-foreground">
-            Private lead details are stored separately from non-PII report data.
-            While using <code className="font-mono">onboarding@resend.dev</code>
-            , email delivery only succeeds to your Resend-registered address.
+            Private lead details are stored separately from non-PII report data
+            and excluded from public share links.
           </p>
 
           <Button
@@ -407,7 +406,7 @@ export function SaveReportCard({
             >
               <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
               <p>
-                Report email dispatched via Resend
+                Report email dispatched via Gmail SMTP
                 {saveState.email.messageId
                   ? ` (Message ID: ${saveState.email.messageId})`
                   : "."}
@@ -423,7 +422,7 @@ export function SaveReportCard({
               <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
               <div>
                 <p className="font-semibold">
-                  Report remained saved, but Resend email delivery failed (
+                  Report remained saved, but email delivery failed (
                   {saveState.email.code}).
                 </p>
                 <p className="mt-0.5">{saveState.email.message}</p>

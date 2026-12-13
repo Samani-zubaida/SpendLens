@@ -22,7 +22,6 @@ type DeliveryState =
       kind: "sent";
       messageId: string;
       recipientEmail: string;
-      isSandboxTestSender: boolean;
     }
   | {
       kind: "failed";
@@ -43,7 +42,7 @@ export function TestReportEmailCard({ summary }: TestReportEmailCardProps) {
   const validateEmailField = (raw: string): string | null => {
     const trimmed = raw.trim();
     if (!trimmed) {
-      return "Enter the email address registered with your Resend account.";
+      return "Enter a valid recipient email address.";
     }
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) {
       return "Enter a valid email address.";
@@ -93,7 +92,6 @@ export function TestReportEmailCard({ summary }: TestReportEmailCardProps) {
         code?: string;
         messageId?: string;
         recipientEmail?: string;
-        isSandboxTestSender?: boolean;
         message?: string;
       };
 
@@ -108,7 +106,7 @@ export function TestReportEmailCard({ summary }: TestReportEmailCardProps) {
           code: payload.code,
           message:
             payload.message ||
-            "Resend could not deliver the test report email.",
+            "Gmail SMTP could not deliver the test report email.",
         });
         return;
       }
@@ -117,7 +115,6 @@ export function TestReportEmailCard({ summary }: TestReportEmailCardProps) {
         kind: "sent",
         messageId: payload.messageId,
         recipientEmail: payload.recipientEmail ?? recipientEmail.trim(),
-        isSandboxTestSender: Boolean(payload.isSandboxTestSender),
       });
     } catch {
       setDeliveryState({
@@ -141,11 +138,11 @@ export function TestReportEmailCard({ summary }: TestReportEmailCardProps) {
             className="flex items-center gap-2 text-base font-semibold text-foreground"
           >
             <Mail className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
-            Test Report Email Delivery (Resend)
+            Test Report Email Delivery (Gmail SMTP)
           </h3>
           <p className="text-xs text-muted-foreground">
-            Dispatch a summary of this calculated report server-side using{" "}
-            <code className="font-mono">RESEND_FROM_EMAIL</code>.
+            Dispatch a summary of this calculated report server-side over TLS
+            using the configured Gmail sender account.
           </p>
         </div>
       </div>
@@ -153,14 +150,9 @@ export function TestReportEmailCard({ summary }: TestReportEmailCardProps) {
       <div className="mt-4 flex items-start gap-2.5 rounded-lg border border-border bg-background p-3.5 text-xs text-muted-foreground">
         <Info className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
         <p>
-          <strong>Development / Test Mode:</strong> When using{" "}
-          <code className="font-mono text-foreground">
-            SpendLens &lt;onboarding@resend.dev&gt;
-          </code>
-          , Resend restricts delivery strictly to the email address registered
-          on your Resend account. Sending to arbitrary users requires verifying
-          a custom domain in Resend and updating{" "}
-          <code className="font-mono text-foreground">RESEND_FROM_EMAIL</code>.
+          Emails are sent exclusively from the server-configured Gmail sender
+          account over Gmail SMTP (TLS port 465), subject to Gmail sending
+          limits.
         </p>
       </div>
 
@@ -188,7 +180,7 @@ export function TestReportEmailCard({ summary }: TestReportEmailCardProps) {
                 setTouched(true);
                 setEmailError(validateEmailField(recipientEmail));
               }}
-              placeholder="your-resend-account@example.com"
+              placeholder="recipient@example.com"
               aria-invalid={Boolean(touched && emailError) || undefined}
               className="mt-1 w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             />
@@ -228,7 +220,7 @@ export function TestReportEmailCard({ summary }: TestReportEmailCardProps) {
             {deliveryState.kind === "sending" ? (
               <>
                 <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-                Sending via Resend...
+                Sending via Gmail SMTP...
               </>
             ) : (
               <>
@@ -251,7 +243,7 @@ export function TestReportEmailCard({ summary }: TestReportEmailCardProps) {
           />
           <div className="space-y-1">
             <p className="font-semibold">
-              Test email accepted by Resend for{" "}
+              Test email accepted by Gmail SMTP for{" "}
               <span className="font-mono">{deliveryState.recipientEmail}</span>
             </p>
             <p className="text-muted-foreground">
@@ -259,9 +251,6 @@ export function TestReportEmailCard({ summary }: TestReportEmailCardProps) {
               <span className="font-mono text-foreground">
                 {deliveryState.messageId}
               </span>
-              {deliveryState.isSandboxTestSender
-                ? " (sent via Resend onboarding@resend.dev test sender)."
-                : "."}
             </p>
           </div>
         </div>

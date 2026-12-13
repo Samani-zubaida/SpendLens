@@ -1,6 +1,6 @@
 # SpendLens – Test Suite Overview
 
-SpendLens uses **Vitest** (`vitest run`) in a Node.js environment with mocked external APIs (Gemini, Resend, Supabase) for fast, deterministic, credential-free CI execution alongside targeted live integration scripts for Supabase/Resend/Gemini verification.
+SpendLens uses **Vitest** (`vitest run`) in a Node.js environment with mocked external services (Gemini, Gmail SMTP, Supabase) for fast, deterministic, credential-free CI execution alongside targeted live integration checks.
 
 ## Test Commands
 
@@ -25,7 +25,7 @@ SpendLens uses **Vitest** (`vitest run`) in a Node.js environment with mocked ex
 | `tests/ai/limits-and-route.test.ts` | Extraction endpoint rate limiting, `$5/day` budget blocking, and HTTP `400`/`200`/`429` status codes. |
 | `tests/dashboard/workspace-state.test.ts` | Workload add/edit/delete, `localStorage` recovery on corrupted/outdated data, caching gap warnings, explicit calculation. |
 | `tests/dashboard/dashboard-selectors.test.ts` | KPI parity, non-overlapping chart datasets, `$50` / `$1,000` thresholds, incomplete pricing/caching banners. |
-| `tests/email/resend-email.test.ts` | `RESEND_FROM_EMAIL` parsing, sandbox detection, Resend `403` recipient restriction handling, report persistence isolation, `/api/email/test`. |
+| `tests/email/gmail-smtp-email.test.ts` | `GMAIL_USER` / `GMAIL_APP_PASSWORD` / `EMAIL_FROM_NAME` config, Nodemailer TLS transport options (`smtp.gmail.com:465`, `pool: false`), auth/recipient/SMTP failure handling, report persistence isolation, `/api/email/test`. |
 | `tests/limits/persistent-guards.test.ts` | `SupabaseRateLimitStore` atomic RPC concurrency, fail-closed `RateLimitBackendError` (`503`), concurrent budget reservations, UTC rollover, missing `usageMetadata` fallback. |
 | `tests/reports/supabase-and-reports.test.ts` | Supabase connection health, client secret isolation, report-lead association, server-side recalculation, idempotency deduplication, honeypot/size limits. |
 | `tests/reports/public-sharing-and-og.test.ts` | Valid/invalid `publicId` lookup, PII/notes/internal-ID stripping, Supabase error handling, `generateMetadata()` canonical/OG/Twitter tags, OG image models, share URL fallback when email fails. |

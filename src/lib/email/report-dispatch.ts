@@ -11,7 +11,7 @@ export interface ReportPersistenceWithEmailResult<TReport> {
 }
 
 /**
- * Decouples report persistence from Resend email delivery so a successfully
+ * Decouples report persistence from Gmail SMTP email delivery so a successfully
  * saved report remains saved and intact even if email dispatch returns an error
  * or throws unexpectedly.
  */

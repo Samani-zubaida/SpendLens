@@ -2,7 +2,7 @@
 
 **Product:** SpendLens – LLM Cost Intelligence and Optimization Platform  
 **Organization:** Meterline  
-**Status:** Phases 1–7 Implemented (Deterministic Cost Engine, Gemini Intake, Results Dashboard, Supabase + Resend Persistence, Public Sharing, Open Graph & CI)
+**Status:** Phases 1–7 Implemented (Deterministic Cost Engine, Gemini Intake, Results Dashboard, Supabase + Gmail SMTP Persistence, Public Sharing, Open Graph & CI)
 
 ---
 
@@ -28,8 +28,8 @@ SpendLens separates user interface rendering, AI-assisted input parsing, pricing
 4. **Deterministic Cost & Optimization Engine (`src/lib/engine` — Upcoming)**
    - Pure TypeScript functions with zero network calls, zero React dependencies, and zero LLM involvement.
    - Will consume `WorkloadCollection` + `MODEL_PRICING_CATALOG` to compute baseline monthly/annual spend, model downgrade recommendations, prompt caching savings, batch pricing savings, routing splits, and the **20% Meterline committed-capacity discount**.
-5. **Server-Only Integration Layer (`src/lib/ai`, `src/lib/limits`, `src/lib/db`, `src/lib/email` — Upcoming)**
-   - Runs strictly inside Next.js Route Handlers / Server Components (`GEMINI_API_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `RESEND_API_KEY` are never exposed to client bundles).
+5. **Server-Only Integration Layer (`src/lib/ai`, `src/lib/limits`, `src/lib/db`, `src/lib/email`)**
+   - Runs strictly inside Next.js Route Handlers / Server Components (`GEMINI_API_KEY`, `SUPABASE_SECRET_KEY`, `GMAIL_USER`, `GMAIL_APP_PASSWORD` are never exposed to client bundles).
 
 ---
 
@@ -80,11 +80,11 @@ Key contract guarantees for the upcoming engine:
 - **Environment hygiene:** `.env.local` and secret `.env*` files are gitignored; `.env.example` contains documented placeholders only.
   - **Prompt injection & untrusted AI output:** Natural-language input length is bounded, Gemini is restricted to structured JSON extraction, and `NaturalLanguageExtractionResultSchema` validates all fields before downstream use.
   - **Cost protection:** Persistent PostgreSQL per-key fixed-window rate limiting (`SupabaseRateLimitStore` via atomic `consume_rate_limit` RPC; `InMemoryRateLimitStore` sliding-window fallback for isolated tests) plus a hard `$5.00/day` Gemini spend limit enforced via atomic pre-call reservations before calling the Gemini API.
-  - **Email abuse & failure isolation (`src/lib/email/`):**
-    - `RESEND_API_KEY` stays strictly server-side (`typeof window !== "undefined"` guard + server route handlers).
-    - `RESEND_FROM_EMAIL` is configurable via environment variables (`SpendLens <onboarding@resend.dev>` for development/test mode; no fallback sender address is invented if unset).
-    - **Domain restriction:** Sending with `onboarding@resend.dev` only delivers to the email address registered on the owner's Resend account; **sending to arbitrary external users requires verifying a custom domain in Resend** and updating `RESEND_FROM_EMAIL`.
-    - **Failure isolation:** `persistReportAndDispatchEmail` decouples report persistence from Resend delivery so a saved report stays saved even if Resend returns a `403`/validation/upstream error, and the UI/API never report `"sent"` unless Resend returns a confirmed email ID.
+  - **Email security, serverless transport & failure isolation (`src/lib/email/`):**
+    - Uses **Nodemailer** over `smtp.gmail.com` (port `465`, TLS `secure: true`, `pool: false`) and closes the connection in a `finally` block after each send so Vercel serverless invocations leave no lingering sockets.
+    - `GMAIL_USER` and `GMAIL_APP_PASSWORD` stay strictly server-side (`typeof window !== "undefined"` guard + server route handlers).
+    - `GMAIL_USER` is always the authenticated sender alongside sanitized `EMAIL_FROM_NAME` (defaulting to `SpendLens`); arbitrary client-supplied sender addresses are ignored.
+    - **Failure isolation:** `persistReportAndDispatchEmail` decouples report/lead persistence from Gmail SMTP delivery so saved reports and leads remain intact even if SMTP fails, and the UI/API never report `"sent"` without a confirmed `messageId` and empty `rejected` array.
 
 ---
 
