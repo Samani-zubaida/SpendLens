@@ -42,6 +42,20 @@ cp .env.example .env.local
 
 > `.env.local` is ignored by Git. Never commit real API keys or service-role credentials.
 
+### Email Configuration (Resend Development / Test Mode vs. Custom Domain)
+
+SpendLens sends transactional report emails exclusively from server-side code (`src/lib/email/` and `POST /api/email/test`) using `RESEND_API_KEY` and `RESEND_FROM_EMAIL`.
+
+- **Development / test mode (no custom domain required):**
+  ```env
+  RESEND_FROM_EMAIL="SpendLens <onboarding@resend.dev>"
+  ```
+  > **Important Recipient Restriction:** While using Resend's `onboarding@resend.dev` test sender, Resend allows email delivery **only to the email address registered on your Resend account**. Attempting to send to any other address returns a `403` validation error, which SpendLens surfaces explicitly instead of reporting success.
+- **Production / sending to arbitrary users:**
+  1. Add and verify your own custom domain (DNS records) in your Resend dashboard.
+  2. Update `RESEND_FROM_EMAIL` in your environment variables (e.g., `SpendLens <reports@yourdomain.com>`). No application code changes are required.
+- **Report safety:** Saved reports and workspace data remain preserved even when Resend rejects or fails an email delivery attempt.
+
 ### 4. Available Scripts
 
 | Command | Description |
@@ -75,8 +89,42 @@ cp .env.example .env.local
 
 ---
 
+## Public Reports, Open Graph Previews & CI/CD (Phase 7)
+
+### Public Report URL Structure & Privacy Model
+- Saved reports receive a 16-character URL-safe non-sequential `publicId` served at **`/report/[publicId]`**.
+- Server-side lookup (`getPublicReportByPublicId`) queries **only** allowlisted columns (`public_id, schema_version, title, workloads, calculation_results, created_at`) and passes them through `sanitizePublicReportRecord`.
+- Private lead fields (`leads`: email, company, job role, reported spend), internal database UUIDs, `idempotency_key`, and freeform workload `notes` are **never** returned or rendered on `/report/[publicId]` or inside Open Graph images.
+- Invalid or missing `publicId` values are intercepted before streaming by [src/proxy.ts](file:///d:/zubaida/PrimeCode/SpendLens/src/proxy.ts) (`decidePublicReportProxyAction` + [report-not-found](file:///d:/zubaida/PrimeCode/SpendLens/src/app/report-not-found/page.tsx)) to return a genuine HTTP `404` alongside the branded not-found UI and `noindex` metadata; database errors fall through safely to render a sanitized service-unavailable message.
+
+### Dynamic Open Graph Previews
+- `generateMetadata()` in [page.tsx](file:///d:/zubaida/PrimeCode/SpendLens/src/app/report/%5BpublicId%5D/page.tsx) sets unique titles, descriptions, `openGraph` (`type: "website"`), `twitter` (`summary_large_image`), and `alternates.canonical` (when `NEXT_PUBLIC_APP_URL` or Vercel deployment URLs are configured—never hardcoding `localhost` as a production canonical).
+- [opengraph-image.tsx](file:///d:/zubaida/PrimeCode/SpendLens/src/app/report/%5BpublicId%5D/opengraph-image.tsx) renders a `1200×630` PNG via Next.js `ImageResponse` displaying SpendLens branding, estimated monthly savings, current vs. optimized monthly spend, savings percentage, and annualized savings without external font/image dependencies or PII.
+
+### Environment Variables
+Copy `.env.example` to `.env.local` and configure:
+- `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY`
+- `GEMINI_API_KEY`, `GEMINI_MODEL`, `LLM_DAILY_SPEND_CAP_USD`
+- `RESEND_API_KEY`, `RESEND_FROM_EMAIL` (`SpendLens <onboarding@resend.dev>` in test mode)
+- `NEXT_PUBLIC_APP_URL` (production origin such as `https://spendlens.yourdomain.com`; leave empty locally unless testing canonical tags)
+
+### Testing Report Sharing & Social Previews Locally
+1. Run `npm run dev` (or `npm run build && npm run start`).
+2. Add a workload, click **Calculate Savings**, and submit **Save Report** (even if `RESEND_FROM_EMAIL=SpendLens <onboarding@resend.dev>` rejects an arbitrary email, the report remains saved and reveals **Copy Link**, **Share**, and **Open Report**).
+3. Open `/report/<publicId>` and inspect `<head>` meta tags (`og:title`, `og:description`, `og:image`, `twitter:card`) and visit `/report/<publicId>/opengraph-image` directly in the browser to confirm the `1200×630` PNG renders cleanly.
+4. Once deployed to a public HTTPS URL (with `NEXT_PUBLIC_APP_URL` configured), validate live crawler previews using the Facebook Sharing Debugger or X/LinkedIn Card Validators.
+
+### GitHub Actions CI
+- [.github/workflows/ci.yml](file:///d:/zubaida/PrimeCode/SpendLens/.github/workflows/ci.yml) runs `npm ci`, `npm run lint`, `npm run typecheck`, `npm test`, and `npm run build` on pushes and pull requests to `main` using Node.js 22 without requiring production credentials.
+
+---
+
 ## Implementation Status
 
 - **Phase 1 (Complete):** Next.js App Router, TypeScript, Tailwind CSS v4, `shadcn/ui`, Zod, Recharts, Vitest, Git, `.env.example`, `README.md`, and `ARCHITECTURE.md`.
 - **Phase 2 (Complete):** Modular Zod schemas, verified multi-provider pricing catalog (`src/data/model-pricing.ts`), `PRICING_SOURCES.md`, `MODEL_TIERS.md`, and automated schema/catalog tests.
-- **Phases 3–6 (Planned):** Deterministic cost engine, Gemini extraction + $5/day guard, multi-provider UI & Recharts dashboard, lead capture + Resend + public reports + dynamic OG images, CI/CD, and final verification.
+- **Phase 3 (Complete):** Deterministic cost & optimization engine (`src/lib/engine/`), non-overlapping lever stacking, and `ENGINE_METHODOLOGY.md`.
+- **Phase 4 (Complete):** Gemini structured JSON intake (`src/lib/ai/`, `/api/ai/extract`), human review panel, and `PROMPTS.md`.
+- **Phase 5 (Complete):** Connected workload management, `localStorage` persistence, optimization controls, and Recharts Results Dashboard.
+- **Phase 6 (Complete):** Supabase PostgreSQL schema & RPCs, persistent fixed-window rate limiting, atomic `$5/day` Gemini budget guard, Resend email integration, and `POST /api/reports` lead capture.
+- **Phase 7 (Complete):** Public share pages (`/report/[publicId]`), dynamic metadata & `1200×630` Open Graph images, dashboard sharing controls, GitHub Actions CI, and updated documentation.
