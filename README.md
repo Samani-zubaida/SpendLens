@@ -53,13 +53,20 @@
 ## Screenshots
 
 ### 1. Workload Input
-<!-- Add Workload Input screenshot here -->
+<img width="1895" height="898" alt="image" src="https://github.com/user-attachments/assets/491b0b90-1872-4d53-8be3-824427eb9366" />
+
 
 ### 2. Dashboard and Cost Analysis
-<!-- Add Dashboard and Cost Analysis screenshot here -->
+<img width="1894" height="916" alt="image" src="https://github.com/user-attachments/assets/56c55e7e-66f2-4138-a63b-663de9a88082" />
+<img width="1894" height="914" alt="image" src="https://github.com/user-attachments/assets/54b8312e-1428-4b22-9ef0-606f4adcd483" />
+<img width="1920" height="922" alt="image" src="https://github.com/user-attachments/assets/b14b5cf9-9f4c-4492-b47b-0c94d057dbd0" />
+<img width="1897" height="821" alt="image" src="https://github.com/user-attachments/assets/4bb9cfe2-5a60-4875-9ea2-8f89f2f50a2c" />
+
 
 ### 3. Public Shareable Report
-<!-- Add Public Shareable Report screenshot here -->
+<img width="1891" height="509" alt="image" src="https://github.com/user-attachments/assets/5a067152-9a54-4437-be14-95b15985ad17" />
+![Uploading image.png…]()
+
 
 ---
 
