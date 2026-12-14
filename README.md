@@ -1,130 +1,249 @@
 # SpendLens – LLM Cost Intelligence
 
-**SpendLens** is an LLM Cost Intelligence and Optimization web application built for **Meterline**. It helps developers, founders, and engineering teams analyze multi-provider LLM API usage, compute deterministic monthly and annual spending, explore cheaper model alternatives, and estimate potential savings across caching, batch pricing, model routing, and Meterline's 20% committed-capacity discount.
+**SpendLens** is a deterministic LLM cost intelligence and optimization web application built for **Meterline**. It helps developers, startups, and engineering teams analyze multi-provider LLM API usage, compute monthly and annual spending with verified pricing data, and estimate savings across model downgrades, prompt caching, batch processing, model routing, and committed capacity.
+
+**Live Application:** [https://spend-lens-woad.vercel.app/](https://spend-lens-woad.vercel.app/)
+
+---
+
+## Table of Contents
+
+- [Key Features](#key-features)
+- [Screenshots](#screenshots)
+- [Demo Video](#demo-video)
+- [Technology Stack](#technology-stack)
+- [Quick Start – Run Locally](#quick-start--run-locally)
+- [Environment Variables](#environment-variables)
+- [Deployment](#deployment)
+- [Decisions](#decisions)
+- [Testing and CI/CD](#testing-and-cicd)
+- [Project Documentation](#project-documentation)
+
+---
+
+## Key Features
+
+### Workload Intake & Validation
+- **Manual Workload Creation:** Multi-provider intake across OpenAI, Anthropic, Google Gemini, Mistral, DeepSeek, and Together AI (hosted open-weight models) with catalog-verified `(provider, modelId)` validation.
+- **Gemini Natural-Language Extraction:** Converts plain-English usage descriptions into structured JSON using Google Gemini (`@google/genai`), validated strictly with Zod (`NaturalLanguageExtractionResultSchema`).
+- **Explicit Human Review:** Separates explicit, inferred (with confidence and reason), and missing fields (`null`) in an editable review panel before any workload enters the calculation pipeline, with manual entry always available as a fallback.
+- **Local Workspace Persistence:** Saves validated workloads and optimization settings in browser `localStorage` with schema validation and safe recovery on corrupted or outdated snapshots.
+
+### Deterministic Cost & Optimization Engine
+- **Pure TypeScript Cost Engine:** Zero LLM calls, network requests, or UI coupling inside `src/lib/engine/`.
+- **Five Non-Overlapping Optimization Levers:**
+  - **Model Downgrade:** Recommends up to three cheaper eligible models meeting the workload's quality tier, task type, availability, and context window requirements.
+  - **Prompt Caching:** Applies verified cached input pricing against repeated prefix percentages, requiring explicit cache-write share and cache-storage hour inputs where providers charge those fees.
+  - **Batch Processing:** Evaluates 24-hour deferrable request percentages using provider-verified batch input/output pricing without assuming uniform 50% discounts.
+  - **Model Routing:** Splits configurable percentages of eligible traffic to lower-cost secondary models without inventing routing ratios.
+  - **Meterline Committed Capacity:** Applies a configurable committed-capacity discount (default 20%) to remaining eligible spend after model and token optimizations, preventing double-counting.
+- **BigInt Fixed-Point Arithmetic:** Computes token costs and portfolio sums using 12-decimal `BigInt` picodollar scaling (`10^12`) to prevent binary floating-point rounding drift.
+- **Data-Driven Pricing Catalog:** Keeps pricing separate from calculation logic (`src/data/model-pricing.ts`), supporting scheduled rate transitions, prompt-length tiers, and peak/off-peak UTC rate blending.
+
+### Dashboard, Persistence, Email & Sharing
+- **Cost Analysis Dashboard & Visualizations:** Explicit **Calculate Savings** action displaying current spend, optimized spend, monthly savings, annualized savings, savings percentage, threshold notices (`<$50` and `>$1,000`), incomplete-pricing alerts, and three Recharts charts.
+- **Workload-Level Breakdown:** Shows per-workload baseline vs. optimized costs, applied optimization strategies, calculation explanations, and up to three eligible alternative models.
+- **Supabase Persistence & Lead Isolation:** Saves workloads, settings, and server-recalculated results in `reports` while storing contact records privately in `leads` with Row Level Security (RLS) enabled and idempotency protection.
+- **Transactional Email Reports:** Dispatches HTML and plain-text report summaries via **Gmail SMTP and Nodemailer** (`smtp.gmail.com`, port `465`, TLS). Decoupled persistence ensures saved reports and leads remain intact even if email delivery fails.
+- **Public Shareable Reports & Dynamic Open Graph Previews:** Serves PII-stripped reports at `/report/[publicId]` with genuine pre-stream HTTP `404` responses for invalid or nonexistent IDs (`src/proxy.ts`), per-report `generateMetadata()`, and dynamic `1200×630` PNG Open Graph images (`/report/[publicId]/opengraph-image`).
+- **Rate Limiting & Budget Protection:** Enforces persistent PostgreSQL fixed-window rate limits and atomic pre-call `$5.00/day` Gemini budget reservations with post-call usage reconciliation.
+
+---
+
+## Screenshots
+
+### 1. Workload Input
+<!-- Add Workload Input screenshot here -->
+
+### 2. Dashboard and Cost Analysis
+<!-- Add Dashboard and Cost Analysis screenshot here -->
+
+### 3. Public Shareable Report
+<!-- Add Public Shareable Report screenshot here -->
+
+---
+
+## Demo Video
+
+<!-- Add demo video link here -->
 
 ---
 
 ## Technology Stack
 
-- **Framework:** Next.js (App Router) with React & TypeScript (`src/` directory)
-- **Styling & UI:** Tailwind CSS v4, `shadcn/ui` (Radix + `lucide-react` + `class-variance-authority` + `clsx` + `tailwind-merge`)
-- **Validation:** Zod
-- **Visualizations:** Recharts
-- **Testing:** Vitest
-- **Integrations:**
-  - **Gemini API** for natural-language workload extraction (structured JSON)
-  - **Supabase PostgreSQL** for leads, privacy-safe public reports, rate limits, and daily spend tracking
-  - **Gmail SMTP (Nodemailer)** for transactional report emails
-  - **GitHub Actions** for CI & **Vercel** for deployment
+| Layer | Technology |
+| :--- | :--- |
+| **Framework & UI** | Next.js 16 (App Router, Cache Components, Proxy), React 19, TypeScript |
+| **Styling & Components** | Tailwind CSS 4, `shadcn/ui` (Radix UI, `lucide-react`, `class-variance-authority`, `clsx`, `tailwind-merge`) |
+| **Validation** | Zod |
+| **Charts** | Recharts |
+| **AI Extraction** | Google Gemini API (`@google/genai`) |
+| **Database & Guardrails** | Supabase PostgreSQL (`@supabase/supabase-js`) with RLS and PL/pgSQL RPCs |
+| **Transactional Email** | Nodemailer over Gmail SMTP (`smtp.gmail.com:465`, TLS) |
+| **Testing** | Vitest |
+| **CI/CD & Hosting** | GitHub Actions, Vercel |
 
 ---
 
-## Getting Started Locally
+## Quick Start – Run Locally
 
-### 1. Prerequisites
+### Prerequisites
 
-- Node.js 22+ (verified on `v22.14.0`)
-- npm 10+ (verified on `10.9.8`)
+- **Node.js:** 22+ (tested on `v22.14.0`)
+- **npm:** 10+ (tested on `10.9.8`)
+- Accounts/credentials for optional live integrations (Supabase project, Google Gemini API key, and Gmail address with a 16-character Google App Password). The deterministic cost calculator works locally even before external integrations are configured.
+
+### 1. Clone the Repository
+
+```bash
+git clone https://github.com/Samani-zubaida/SpendLens.git
+cd SpendLens
+```
 
 ### 2. Install Dependencies
 
 ```bash
-npm install
+npm ci
 ```
 
-### 3. Configure Environment Variables
-
-Copy the template file and populate secrets locally when needed for Phases 3–5:
+### 3. Create `.env.local`
 
 ```bash
 cp .env.example .env.local
 ```
 
-> `.env.local` is ignored by Git. Never commit real API keys or service-role credentials.
+Populate the required variables in `.env.local` (see [Environment Variables](#environment-variables)). Never commit `.env.local` or any real secrets.
 
-### Email Configuration (Gmail SMTP via Nodemailer)
+### 4. Apply Supabase SQL Migration (For Database, Guards & Report Saving)
 
-SpendLens sends transactional report emails exclusively from server-side code (`src/lib/email/`, `POST /api/email/test`, and `POST /api/reports`) using **Nodemailer** over Gmail SMTP (`smtp.gmail.com`, port `465`, TLS `secure: true`, `pool: false` for Vercel serverless compatibility).
+Execute [supabase/migrations/202612130001_spendlens_phase6.sql](supabase/migrations/202612130001_spendlens_phase6.sql) once in your Supabase SQL Editor or via `supabase db push` to create the `reports`, `leads`, `rate_limits`, `gemini_daily_budgets`, and `gemini_usage` tables along with their RLS policies and atomic RPCs.
 
-- **Server-only credentials:**
-  ```env
-  GMAIL_USER=your-gmail-address@gmail.com
-  GMAIL_APP_PASSWORD=your_16_char_google_app_password
-  EMAIL_FROM_NAME=SpendLens
-  ```
-- **Sender integrity:** `GMAIL_USER` is always used as the authenticated sender address (`SpendLens <GMAIL_USER>`); arbitrary client-supplied sender addresses are never accepted.
-- **Recipient support:** Emails can be sent to any syntactically valid recipient email address, subject to Gmail sending limits and policies.
-- **Report safety:** Saved reports and workspace data remain preserved in Supabase even if Gmail SMTP fails or rejects a delivery attempt.
+### 5. Run the Development Server
 
-### 4. Available Scripts
+```bash
+npm run dev
+```
 
-| Command | Description |
-| :--- | :--- |
-| `npm run dev` | Starts the Next.js development server (`http://localhost:3000`) |
-| `npm run build` | Creates the optimized production build |
-| `npm run start` | Runs the production server after building |
-| `npm run lint` | Runs ESLint across the workspace |
-| `npm run typecheck` | Runs TypeScript strict type-checking (`tsc --noEmit`) |
-| `npm test` | Runs the Vitest test suite once |
-| `npm run test:watch` | Runs Vitest in watch mode |
+Open [http://localhost:3000](http://localhost:3000) in your browser.
+
+### 6. Run Quality Checks & Production Build
+
+```bash
+npm run lint        # ESLint
+npm run typecheck   # TypeScript compiler check (tsc --noEmit)
+npm test            # Vitest automated test suite
+npm run build       # Production Next.js build
+npm start           # Start built production server locally
+```
 
 ---
 
-## Data Foundation & Pricing Catalog (Phase 2)
+## Environment Variables
 
-- **Modular Zod Schemas (`src/lib/schemas/`):**
-  - `provider.ts`, `task-type.ts`, `quality.ts`, `model.ts`, `workload.ts`, `extraction.ts`, and `index.ts`.
-  - Validates provider/model pairs against the catalog, rejects negative token/request counts, enforces `0–100` percentage bounds, supports multi-workload collections, and tracks AI `inferredFields` metadata.
-- **Verified Pricing Catalog (`src/data/model-pricing.ts`):**
-  - Covers OpenAI, Anthropic, Google Gemini, Mistral, DeepSeek, and Together AI (hosted open-weight models) in `USD` per `1M` tokens (`per_1m_tokens`).
-  - Pricing provenance and caveats are documented in [PRICING_SOURCES.md](file:///d:/zubaida/PrimeCode/SpendLens/PRICING_SOURCES.md); tier classification rules and limitations are in [MODEL_TIERS.md](file:///d:/zubaida/PrimeCode/SpendLens/MODEL_TIERS.md).
+All credentials are strictly server-only unless prefixed with `NEXT_PUBLIC_`. Client components never access `SUPABASE_SECRET_KEY`, `GEMINI_API_KEY`, `GMAIL_USER`, or `GMAIL_APP_PASSWORD`.
 
----
+| Variable | Required | Default / Example | Purpose |
+| :--- | :--- | :--- | :--- |
+| `SUPABASE_URL` | Required for DB / API guards | `https://your-project.supabase.co` | Server-side Supabase project URL |
+| `SUPABASE_PUBLISHABLE_KEY` | Optional (checked by env health utility) | `sb_publishable_...` | Public client key (never used for privileged writes) |
+| `SUPABASE_SECRET_KEY` | Required for DB / API guards | `sb_secret_...` | Server-only Supabase secret key for `reports`, `leads`, and RPCs |
+| `GEMINI_API_KEY` | Required for AI intake | `AIza...` | Server-only Google Gemini API key for workload extraction |
+| `GEMINI_MODEL` | Optional | `gemini-3.5-flash-lite` | Gemini model ID used for structured JSON extraction |
+| `LLM_DAILY_SPEND_CAP_USD` | Optional | `5.00` | Daily UTC spending cap enforced across Gemini extraction calls |
+| `GMAIL_USER` | Required for email delivery | `spendlens-sender@gmail.com` | Authenticated Gmail address used as the SMTP sender (`from` and `auth.user`) |
+| `GMAIL_APP_PASSWORD` | Required for email delivery | `xxxx xxxx xxxx xxxx` | 16-character Google App Password for `GMAIL_USER` |
+| `EMAIL_FROM_NAME` | Optional | `SpendLens` | Display name formatted alongside `GMAIL_USER` |
+| `NEXT_PUBLIC_APP_URL` | Optional locally; recommended in prod | `https://spend-lens-woad.vercel.app` | Canonical base URL for email links, SEO canonical tags, and Open Graph metadata |
+| `AI_EXTRACT_RATE_LIMIT_MAX` | Optional | `10` | Max requests per window for `POST /api/ai/extract` |
+| `AI_EXTRACT_RATE_LIMIT_WINDOW_MS` | Optional | `60000` | Window size in milliseconds for `POST /api/ai/extract` |
+| `EMAIL_RATE_LIMIT_MAX` | Optional | `5` | Max requests per window for `POST /api/email/test` |
+| `EMAIL_RATE_LIMIT_WINDOW_MS` | Optional | `60000` | Window size in milliseconds for `POST /api/email/test` |
+| `REPORT_SAVE_RATE_LIMIT_MAX` | Optional | `10` | Max requests per window for `POST /api/reports` |
+| `REPORT_SAVE_RATE_LIMIT_WINDOW_MS` | Optional | `60000` | Window size in milliseconds for `POST /api/reports` |
 
-## How Phase 2 Connects to the Future Cost Engine
+### Safe `.env.local` Example
 
-1. Any user input or AI extraction JSON is parsed first through `WorkloadCollectionSchema` / `NaturalLanguageExtractionResultSchema` so the future cost engine receives strictly typed, bounded data (`Workload[]`).
-2. The cost engine (`src/lib/engine/`, Phase 3+) will look up each workload's `(provider, modelId)` in `src/data/model-pricing.ts` without mixing calculation formulas into the pricing data file.
-3. Entries with `pricingStatus: "unknown"` or `null` feature prices (such as unverified cache-read rates or unavailable Batch APIs) signal the future engine to surface explicit `"unknown"` / ineligible states instead of guessing numbers.
+```env
+NEXT_PUBLIC_APP_URL=
 
----
+GEMINI_API_KEY=your_gemini_api_key_here
+GEMINI_MODEL=gemini-3.5-flash-lite
+LLM_DAILY_SPEND_CAP_USD=5.00
 
-## Public Reports, Open Graph Previews & CI/CD (Phase 7)
+SUPABASE_URL=https://your-project-ref.supabase.co
+SUPABASE_PUBLISHABLE_KEY=your_supabase_publishable_key_here
+SUPABASE_SECRET_KEY=your_supabase_secret_key_here
 
-### Public Report URL Structure & Privacy Model
-- Saved reports receive a 16-character URL-safe non-sequential `publicId` served at **`/report/[publicId]`**.
-- Server-side lookup (`getPublicReportByPublicId`) queries **only** allowlisted columns (`public_id, schema_version, title, workloads, calculation_results, created_at`) and passes them through `sanitizePublicReportRecord`.
-- Private lead fields (`leads`: email, company, job role, reported spend), internal database UUIDs, `idempotency_key`, and freeform workload `notes` are **never** returned or rendered on `/report/[publicId]` or inside Open Graph images.
-- Invalid or missing `publicId` values are intercepted before streaming by [src/proxy.ts](file:///d:/zubaida/PrimeCode/SpendLens/src/proxy.ts) (`decidePublicReportProxyAction` + [report-not-found](file:///d:/zubaida/PrimeCode/SpendLens/src/app/report-not-found/page.tsx)) to return a genuine HTTP `404` alongside the branded not-found UI and `noindex` metadata; database errors fall through safely to render a sanitized service-unavailable message.
-
-### Dynamic Open Graph Previews
-- `generateMetadata()` in [page.tsx](file:///d:/zubaida/PrimeCode/SpendLens/src/app/report/%5BpublicId%5D/page.tsx) sets unique titles, descriptions, `openGraph` (`type: "website"`), `twitter` (`summary_large_image`), and `alternates.canonical` (when `NEXT_PUBLIC_APP_URL` or Vercel deployment URLs are configured—never hardcoding `localhost` as a production canonical).
-- [opengraph-image.tsx](file:///d:/zubaida/PrimeCode/SpendLens/src/app/report/%5BpublicId%5D/opengraph-image.tsx) renders a `1200×630` PNG via Next.js `ImageResponse` displaying SpendLens branding, estimated monthly savings, current vs. optimized monthly spend, savings percentage, and annualized savings without external font/image dependencies or PII.
-
-### Environment Variables
-Copy `.env.example` to `.env.local` and configure:
-- `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY`
-- `GEMINI_API_KEY`, `GEMINI_MODEL`, `LLM_DAILY_SPEND_CAP_USD`
-- `GMAIL_USER`, `GMAIL_APP_PASSWORD`, `EMAIL_FROM_NAME` (optional, defaults to `SpendLens`)
-- `NEXT_PUBLIC_APP_URL` (production origin such as `https://spendlens.yourdomain.com`; leave empty locally unless testing canonical tags)
-
-### Testing Report Sharing & Social Previews Locally
-1. Run `npm run dev` (or `npm run build && npm run start`).
-2. Add a workload, click **Calculate Savings**, and submit **Save Report** (even if SMTP delivery fails, the report remains saved and reveals **Copy Link**, **Share**, and **Open Report**).
-3. Open `/report/<publicId>` and inspect `<head>` meta tags (`og:title`, `og:description`, `og:image`, `twitter:card`) and visit `/report/<publicId>/opengraph-image` directly in the browser to confirm the `1200×630` PNG renders cleanly.
-4. Once deployed to a public HTTPS URL (with `NEXT_PUBLIC_APP_URL` configured), validate live crawler previews using the Facebook Sharing Debugger or X/LinkedIn Card Validators.
-
-### GitHub Actions CI
-- [.github/workflows/ci.yml](file:///d:/zubaida/PrimeCode/SpendLens/.github/workflows/ci.yml) runs `npm ci`, `npm run lint`, `npm run typecheck`, `npm test`, and `npm run build` on pushes and pull requests to `main` using Node.js 22 without requiring production credentials.
+GMAIL_USER=your-gmail-address@gmail.com
+GMAIL_APP_PASSWORD=your_google_app_password_here
+EMAIL_FROM_NAME=SpendLens
+```
 
 ---
 
-## Implementation Status
+## Deployment
 
-- **Phase 1 (Complete):** Next.js App Router, TypeScript, Tailwind CSS v4, `shadcn/ui`, Zod, Recharts, Vitest, Git, `.env.example`, `README.md`, and `ARCHITECTURE.md`.
-- **Phase 2 (Complete):** Modular Zod schemas, verified multi-provider pricing catalog (`src/data/model-pricing.ts`), `PRICING_SOURCES.md`, `MODEL_TIERS.md`, and automated schema/catalog tests.
-- **Phase 3 (Complete):** Deterministic cost & optimization engine (`src/lib/engine/`), non-overlapping lever stacking, and `ENGINE_METHODOLOGY.md`.
-- **Phase 4 (Complete):** Gemini structured JSON intake (`src/lib/ai/`, `/api/ai/extract`), human review panel, and `PROMPTS.md`.
-- **Phase 5 (Complete):** Connected workload management, `localStorage` persistence, optimization controls, and Recharts Results Dashboard.
-- **Phase 6 (Complete):** Supabase PostgreSQL schema & RPCs, persistent fixed-window rate limiting, atomic `$5/day` Gemini budget guard, transactional email integration (migrated to Gmail SMTP / Nodemailer), and `POST /api/reports` lead capture.
-- **Phase 7 (Complete):** Public share pages (`/report/[publicId]`), dynamic metadata & `1200×630` Open Graph images, dashboard sharing controls, GitHub Actions CI, and updated documentation.
+Follow these steps to deploy SpendLens on **Vercel**:
+
+1. **Import Repository:** Connect `https://github.com/Samani-zubaida/SpendLens.git` in the Vercel dashboard using the Next.js framework preset.
+2. **Prepare Supabase & Apply Migrations:** Run [supabase/migrations/202612130001_spendlens_phase6.sql](supabase/migrations/202612130001_spendlens_phase6.sql) in your production Supabase project's SQL Editor so tables, RLS policies, and PostgreSQL RPCs exist before traffic arrives.
+3. **Configure Environment Variables in Vercel:** Add `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY`, `GEMINI_API_KEY`, `GMAIL_USER`, `GMAIL_APP_PASSWORD`, `EMAIL_FROM_NAME`, and optional overrides (`GEMINI_MODEL`, `LLM_DAILY_SPEND_CAP_USD`).
+4. **Set Production Canonical URL:** Configure `NEXT_PUBLIC_APP_URL` to:
+   ```text
+   https://spend-lens-woad.vercel.app/
+   ```
+   This ensures email report links, canonical link tags, and Open Graph image URLs point to the production domain rather than relative paths.
+5. **Deploy:** Trigger a production deployment on `main`.
+6. **Verify Deployed Functionality:**
+   - Test both Gemini extraction and manual workload entry, then click **Calculate Savings**.
+   - Save a report via **Save Report** and confirm a unique `/report/<publicId>` URL is generated and returned alongside the email delivery status.
+   - Visit `/report/<publicId>` and `/report/<publicId>/opengraph-image` to confirm public rendering (`HTTP 200`), zero lead PII exposure, and PNG social card generation.
+   - Visit an invalid path such as `/report/invalid-id` and verify it returns `HTTP 404` with `<meta name="robots" content="noindex" />`.
+
+*(Note: Gmail SMTP uses single-shot TLS connections with `pool: false` and closes the socket in a `finally` block so serverless functions on Vercel leave no persistent background connections.)*
+
+---
+
+## Decisions
+
+### Decision 1: Deterministic calculations instead of AI-generated financial calculations
+Gemini (`src/lib/ai/`) is used solely to extract structured workload fields from natural-language input, while `src/lib/engine/` performs all financial math deterministically in pure TypeScript. LLMs are non-deterministic and prone to arithmetic errors, whereas SpendLens must produce identical, auditable results for identical inputs. The trade-off is maintaining a curated pricing catalog and explicit calculation rules in code, which guarantees reproducibility and strict separation between intake parsing and cost accounting.
+
+### Decision 2: BigInt fixed-point arithmetic
+All monetary arithmetic in [src/lib/engine/money.ts](src/lib/engine/money.ts) converts decimal values into `BigInt` picodollars scaled by `10^12` with half-up division instead of performing raw IEEE-754 floating-point math. Token prices per million tokens often involve sub-cent fractions where binary floats accumulate drift across workloads and sequential optimization stages. The trade-off is extra conversion helpers around inputs and serialized numeric outputs, in exchange for exact intermediate decimal precision.
+
+### Decision 3: Unknown prices remain unresolved
+Models or optimization levers with missing pricing data (`null` cached/batch prices, `"unknown"` catalog status, or unconfigured cache-write and cache-storage inputs in `calculate-caching-savings.ts`) are flagged as incomplete or unavailable rather than defaulted to `$0.00`. Silently assuming zero cost would fabricate misleading savings on models that bill cache writes or hourly cache residency. The trade-off is requiring explicit user configuration for optional caching fees and presenting partial totals with warnings when inputs are incomplete.
+
+### Decision 4: Human-reviewed AI extraction
+Natural-language extraction outputs are parsed by `NaturalLanguageExtractionResultSchema`, presented in `ExtractionReviewPanel` with explicit, inferred, and `null` missing-field markers, and must be validated and approved by the user before entering the workload list. Manual workload entry remains available at all times if Gemini is unconfigured, rate-limited, or exceeds its daily budget. The trade-off is one extra review step compared to instant one-click calculation, preventing hallucinated defaults from distorting cost estimates.
+
+### Decision 5: Server-side security and budget protection
+Privileged operations—saving reports and leads (`POST /api/reports`), calling Gemini (`POST /api/ai/extract`), and sending Gmail SMTP emails (`POST /api/email/test`)—run exclusively in Next.js Route Handlers using server-only secrets, Supabase RLS with private `leads` isolation, atomic PostgreSQL fixed-window rate limiting (`consume_rate_limit`), and atomic `$5.00/day` Gemini budget reservations (`reserve_gemini_budget` / `reconcile_gemini_budget`). While a simpler client-only or in-memory setup would require less SQL infrastructure, serverless cold starts cannot enforce shared rate limits or spend caps reliably without persistent database locking.
+
+---
+
+## Testing and CI/CD
+
+SpendLens uses **Vitest** (`vitest run`) in a Node.js environment with mocked external APIs (Gemini, Supabase RPCs/repositories, and Nodemailer SMTP transports) so tests are fast, deterministic, and require zero live credentials.
+
+- **Verified Commands:**
+  - `npm run lint` — Runs ESLint (`eslint-config-next` core-web-vitals + TypeScript rules).
+  - `npm run typecheck` — Runs strict TypeScript checking (`tsc --noEmit`) with zero dependency on generated `.next` files.
+  - `npm test` — Runs the full Vitest suite (`15` test files, `94` tests covering schemas, catalog audits, engine math, caching/batch/routing/discount levers, AI intake review, persistent rate/budget guards, Gmail SMTP errors, report persistence isolation, public `/report/[publicId]` privacy, pre-stream 404 proxy logic, and Open Graph metadata).
+  - `npm run build` — Runs the production Next.js Turbopack build (`cacheComponents: true`).
+- **GitHub Actions CI (`.github/workflows/ci.yml`):**
+  - Triggers automatically on every `push` and `pull_request` targeting `main`.
+  - Runs `npm ci`, `npm run lint`, `npm run typecheck`, `npm test`, and `npm run build` on Node.js 22 with `permissions: { contents: read }` and no production secrets.
+
+---
+
+## Project Documentation
+
+- [ARCHITECTURE.md](ARCHITECTURE.md) — System layers, security controls, public report privacy, and technical architecture.
+- [ENGINE_METHODOLOGY.md](ENGINE_METHODOLOGY.md) — Deterministic cost formulas, caching/batch compatibility rules, and lever stacking order.
+- [PRICING_SOURCES.md](PRICING_SOURCES.md) — Official provider pricing provenance and verification dates.
+- [MODEL_TIERS.md](MODEL_TIERS.md) — Quality-tier classification criteria (`high`, `balanced`, `economical`) and limitations.
+- [PROMPTS.md](PROMPTS.md) — Gemini structured extraction system prompt, JSON schema, and inference rules.
+- [TESTS.md](TESTS.md) — Detailed breakdown of all Vitest test suites.
+- [BUILD_LOG.md](BUILD_LOG.md) — Chronological Phase 1–7 implementation log.
