@@ -1,5 +1,9 @@
+import crypto from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
-import { extractWorkloadsFromDescription } from "@/lib/ai";
+import {
+  extractWorkloadsFromDescription,
+  sanitizeDiagnosticMessage,
+} from "@/lib/ai";
 import {
   RateLimitBackendError,
   checkExtractRateLimit,
@@ -24,6 +28,7 @@ function getClientIdentifier(request: NextRequest): string {
 }
 
 export async function POST(request: NextRequest): Promise<NextResponse> {
+  const requestId = crypto.randomUUID();
   const contentLengthHeader = Number(request.headers.get("content-length"));
   if (
     Number.isFinite(contentLengthHeader) &&
@@ -34,8 +39,9 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
         ok: false,
         code: "PAYLOAD_TOO_LARGE",
         message: "Request body exceeds maximum allowed size.",
+        requestId,
       },
-      { status: 413 }
+      { status: 413, headers: { "X-Request-Id": requestId } }
     );
   }
 
@@ -44,25 +50,31 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   try {
     rateLimit = await checkExtractRateLimit(clientKey);
   } catch (error) {
-    if (error instanceof RateLimitBackendError) {
-      return NextResponse.json(
-        {
-          ok: false,
-          code: "RATE_LIMIT_BACKEND_UNAVAILABLE",
-          message:
-            "Rate limiting service is temporarily unavailable. Please use manual workload entry.",
-        },
-        { status: 503 }
-      );
-    }
+    console.error(
+      "[SpendLens][ai-extract]",
+      JSON.stringify({
+        event: "ai_extract_rate_limit_backend_failed",
+        requestId,
+        errorCategory:
+          error instanceof RateLimitBackendError
+            ? "rate_limit_backend_error"
+            : "rate_limit_unexpected_error",
+        httpStatus: 503,
+        sanitizedDetail:
+          error instanceof Error
+            ? sanitizeDiagnosticMessage(error.message)
+            : undefined,
+      })
+    );
     return NextResponse.json(
       {
         ok: false,
         code: "RATE_LIMIT_BACKEND_UNAVAILABLE",
         message:
           "Rate limiting service is temporarily unavailable. Please use manual workload entry.",
+        requestId,
       },
-      { status: 503 }
+      { status: 503, headers: { "X-Request-Id": requestId } }
     );
   }
 
@@ -72,10 +84,12 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
         ok: false,
         code: "RATE_LIMITED",
         message: `Too many extraction requests. Please wait ${rateLimit.retryAfterSeconds}s or use manual workload entry.`,
+        requestId,
       },
       {
         status: 429,
         headers: {
+          "X-Request-Id": requestId,
           "Retry-After": String(rateLimit.retryAfterSeconds),
           "X-RateLimit-Limit": String(rateLimit.limit),
           "X-RateLimit-Remaining": "0",
@@ -94,8 +108,9 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
           ok: false,
           code: "PAYLOAD_TOO_LARGE",
           message: "Request body exceeds maximum allowed size.",
+          requestId,
         },
-        { status: 413 }
+        { status: 413, headers: { "X-Request-Id": requestId } }
       );
     }
     body = JSON.parse(rawText);
@@ -105,12 +120,13 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
         ok: false,
         code: "INVALID_REQUEST",
         message: "Request body must be valid JSON.",
+        requestId,
       },
-      { status: 400 }
+      { status: 400, headers: { "X-Request-Id": requestId } }
     );
   }
 
-  const result = await extractWorkloadsFromDescription(body);
+  const result = await extractWorkloadsFromDescription(body, { requestId });
 
   if (!result.ok) {
     return NextResponse.json(
@@ -118,11 +134,13 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
         ok: false,
         code: result.code,
         message: result.message,
+        requestId: result.requestId ?? requestId,
         ...(result.fieldErrors ? { fieldErrors: result.fieldErrors } : {}),
       },
       {
         status: result.status,
         headers: {
+          "X-Request-Id": result.requestId ?? requestId,
           "X-RateLimit-Limit": String(rateLimit.limit),
           "X-RateLimit-Remaining": String(rateLimit.remaining),
           "X-RateLimit-Reset": rateLimit.resetAtIso,
@@ -140,6 +158,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     {
       status: 200,
       headers: {
+        "X-Request-Id": result.meta.requestId,
         "X-RateLimit-Limit": String(rateLimit.limit),
         "X-RateLimit-Remaining": String(rateLimit.remaining),
         "X-RateLimit-Reset": rateLimit.resetAtIso,

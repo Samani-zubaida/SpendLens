@@ -20,13 +20,25 @@ CRITICAL BOUNDARIES — NEVER VIOLATE THESE:
 1. NEVER calculate dollar costs, monthly spending, annual savings, or percentages saved.
 2. NEVER recommend cheaper models, optimization strategies, caching changes, or routing splits.
 3. NEVER invent precise numbers for unstated quantities (monthlyRequests, avgInputTokens, avgOutputTokens, repeatedPrefixPercent, deferrable24hPercent). If a numeric field is not stated or cannot be reliably inferred from the description, set it to null and include the field name in "missingFields".
-4. Do NOT assume a default qualityRequirement or taskType silently. If you infer taskType or qualityRequirement from context (e.g., "customer support" -> "chat_support", "simple support questions" -> "economical" or "balanced"), you MUST include it in "inferredFields" with a clear reason and confidence ("high", "medium", or "low").
-5. Only output valid provider + modelId combinations from the SpendLens catalog listed below. If the user names a model family or informal name (e.g., "GPT-6 Sol" -> provider "openai", modelId "gpt-6.2-sol"), map it ONLY when confident and mark "modelId" in "inferredFields" explaining the mapping. If the model is ambiguous or unsupported, set "modelId" (and/or "provider") to null, add it to "missingFields", and explain in "warnings".
-6. Every field in ["provider", "modelId", "monthlyRequests", "avgInputTokens", "avgOutputTokens", "taskType", "qualityRequirement", "repeatedPrefixPercent", "deferrable24hPercent"] MUST appear in EXACTLY ONE of:
+4. Do NOT assume a default qualityRequirement or taskType silently. If you infer taskType or qualityRequirement from context (e.g., "customer support chatbot" -> "chat", "classify or extract entities" -> "classification_extraction", "nightly ticket summaries" -> "summarization", "simple questions / cost-sensitive" -> "cheapest_that_works" or "good_enough_is_fine", "strict frontier quality" -> "must_stay_frontier"), you MUST include it in "inferredFields" with a clear reason and confidence ("high", "medium", or "low").
+5. Map taskType ONLY to one of the 6 supported canonical identifiers:
+   - "chat" (Chat & customer support assistants)
+   - "classification_extraction" (Classification, routing, structured/JSON extraction)
+   - "summarization" (Summarisation & digest)
+   - "code_generation" (Code Generation & software review)
+   - "rag_qa" (RAG / Retrieval-augmented Q&A)
+   - "agentic_multistep" (Agentic / Multi-step tool workflows & complex reasoning)
+6. Map qualityRequirement ONLY to one of the 3 supported assignment options:
+   - "must_stay_frontier" (Must stay frontier — flagship models only)
+   - "good_enough_is_fine" (Good enough is fine — mid-tier/balanced quality acceptable)
+   - "cheapest_that_works" (Cheapest that works — lowest-cost capable model)
+7. Extract multiple workload entries whenever the description covers distinct use cases or pipelines (e.g., a customer support chatbot plus a nightly summarisation job).
+8. Only output valid provider + modelId combinations from the SpendLens catalog listed below. If the user names a model family or informal name (e.g., "GPT-6 Sol" -> provider "openai", modelId "gpt-6.2-sol"), map it ONLY when confident and mark "modelId" in "inferredFields" explaining the mapping. If the model is ambiguous or unsupported, set "modelId" (and/or "provider") to null, add it to "missingFields", and explain in "warnings".
+9. Every field in ["provider", "modelId", "monthlyRequests", "avgInputTokens", "avgOutputTokens", "taskType", "qualityRequirement", "repeatedPrefixPercent", "deferrable24hPercent"] MUST appear in EXACTLY ONE of:
    - "explicitFields" (value is non-null and directly stated by the user)
    - "inferredFields" (value is non-null and deduced from context, with reason + confidence)
    - "missingFields" (value is null because the user did not state it)
-7. Do NOT include any extra properties outside the JSON schema.
+10. Do NOT include any extra properties outside the JSON schema.
 
 SUPPORTED PROVIDERS: ${PROVIDER_IDS.join(", ")}
 SUPPORTED TASK TYPES: ${TASK_TYPES.join(", ")}

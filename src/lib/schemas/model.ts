@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { ProviderIdSchema } from "./provider";
 import { ModelTierSchema } from "./quality";
-import { TaskTypeSchema } from "./task-type";
+import { TaskTypeEnumSchema } from "./task-type";
 
 function isValidCalendarDate(dateStr: string): boolean {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) {
@@ -128,7 +128,7 @@ export const ModelCatalogEntrySchema = z
       .string()
       .trim()
       .min(1, "Pricing conditions description is required."),
-    supportedTaskTypes: z.array(TaskTypeSchema).min(1),
+    supportedTaskTypes: z.array(TaskTypeEnumSchema).min(1),
     scheduledPriceChange: ScheduledPriceChangeSchema.optional(),
     offPeakPricing: OffPeakPricingSchema.optional(),
     isOpenWeight: z.boolean().default(false),

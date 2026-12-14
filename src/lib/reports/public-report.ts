@@ -13,7 +13,12 @@ import {
   type PublicReportRecord,
   type ReportsRepository,
 } from "@/lib/db";
-import { QUALITY_TIER_LABELS, TASK_TYPE_LABELS } from "@/lib/schemas";
+import {
+  QUALITY_TIER_LABELS,
+  QualityRequirementSchema,
+  TASK_TYPE_LABELS,
+  TaskTypeSchema,
+} from "@/lib/schemas";
 import { buildPublicReportPath, getConfiguredAppOrigin } from "./save-report";
 
 export const PUBLIC_REPORT_ID_PATTERN = /^[A-Za-z0-9_-]{12,64}$/;
@@ -88,11 +93,16 @@ export function sanitizePublicReportRecord(
       const base = engineBreakdown?.baseline;
       const fallbackInput = record.workloads[idx];
 
-      const taskType = base?.taskType ?? fallbackInput?.taskType ?? "chat_support";
-      const qualityReq =
+      const taskType = TaskTypeSchema.catch("chat").parse(
+        base?.taskType ?? fallbackInput?.taskType ?? "chat"
+      );
+      const qualityReq = QualityRequirementSchema.catch(
+        "good_enough_is_fine"
+      ).parse(
         base?.qualityRequirement ??
-        fallbackInput?.qualityRequirement ??
-        "balanced";
+          fallbackInput?.qualityRequirement ??
+          "good_enough_is_fine"
+      );
 
       return {
         ...row,

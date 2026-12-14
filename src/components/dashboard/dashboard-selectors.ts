@@ -1,6 +1,6 @@
 import {
+  MODEL_TIER_LABELS,
   PROVIDER_LABELS,
-  QUALITY_TIER_LABELS,
   type ModelTier,
 } from "@/lib/schemas";
 import type {
@@ -26,6 +26,24 @@ export interface PerWorkloadChartPoint {
   currentCost: number;
   optimizedCost: number;
   monthlySavings: number;
+}
+
+export interface CostByModelPoint {
+  modelKey: string;
+  displayName: string;
+  providerLabel: string;
+  modelId: string;
+  currentCost: number;
+  optimizedCost: number;
+  monthlySavings: number;
+  sharePercent: number;
+}
+
+export interface CostDistributionPoint {
+  key: string;
+  label: string;
+  amount: number;
+  sharePercent: number;
 }
 
 export interface WorkloadBreakdownRowView {
@@ -99,6 +117,8 @@ export interface DashboardViewModel {
     combinedLeverContribution: LeverContributionPoint[];
     standaloneLeverBenchmarks: LeverContributionPoint[];
     perWorkloadComparison: PerWorkloadChartPoint[];
+    costByModel: CostByModelPoint[];
+    costDistribution: CostDistributionPoint[];
   };
   workloads: WorkloadBreakdownRowView[];
   topRecommendation: PortfolioOptimizationSummary["recommendedModel"];
@@ -163,7 +183,7 @@ export function getAppliedStrategiesForWorkload(
 }
 
 function getTierLabel(tier: ModelTier): string {
-  return QUALITY_TIER_LABELS[tier];
+  return MODEL_TIER_LABELS[tier];
 }
 
 export function buildThresholdBanner(
@@ -293,6 +313,88 @@ export function buildDashboardViewModel(
       monthlySavings: w.combined.monthlySavings,
     }));
 
+  const modelAccumulator = new Map<string, CostByModelPoint>();
+  const providerAccumulator = new Map<string, { key: string; label: string; amount: number }>();
+
+  for (const w of summary.workloads) {
+    if (
+      !w.baseline.pricingResolved ||
+      w.baseline.totalMonthlyCost === null ||
+      w.combined.optimizedMonthlyCost === null
+    ) {
+      continue;
+    }
+
+    const modelKey = `${w.baseline.provider}:${w.baseline.effectiveModelId}`;
+    const existingModel = modelAccumulator.get(modelKey);
+    if (existingModel) {
+      existingModel.currentCost = Number(
+        (existingModel.currentCost + w.baseline.totalMonthlyCost).toFixed(4)
+      );
+      existingModel.optimizedCost = Number(
+        (
+          existingModel.optimizedCost + w.combined.optimizedMonthlyCost
+        ).toFixed(4)
+      );
+      existingModel.monthlySavings = Number(
+        (existingModel.monthlySavings + w.combined.monthlySavings).toFixed(4)
+      );
+    } else {
+      modelAccumulator.set(modelKey, {
+        modelKey,
+        displayName: w.baseline.effectiveDisplayName,
+        providerLabel: PROVIDER_LABELS[w.baseline.provider],
+        modelId: w.baseline.effectiveModelId,
+        currentCost: w.baseline.totalMonthlyCost,
+        optimizedCost: w.combined.optimizedMonthlyCost,
+        monthlySavings: w.combined.monthlySavings,
+        sharePercent: 0,
+      });
+    }
+
+    const providerKey = w.baseline.provider;
+    const existingProv = providerAccumulator.get(providerKey);
+    if (existingProv) {
+      existingProv.amount = Number(
+        (existingProv.amount + w.baseline.totalMonthlyCost).toFixed(4)
+      );
+    } else {
+      providerAccumulator.set(providerKey, {
+        key: providerKey,
+        label: PROVIDER_LABELS[providerKey],
+        amount: w.baseline.totalMonthlyCost,
+      });
+    }
+  }
+
+  const totalModelBaseline = Array.from(modelAccumulator.values()).reduce(
+    (sum, item) => sum + item.currentCost,
+    0
+  );
+
+  const costByModel: CostByModelPoint[] = Array.from(modelAccumulator.values())
+    .sort((a, b) => b.currentCost - a.currentCost)
+    .map((item) => ({
+      ...item,
+      sharePercent:
+        totalModelBaseline > 0
+          ? Number(((item.currentCost / totalModelBaseline) * 100).toFixed(1))
+          : 0,
+    }));
+
+  const costDistribution: CostDistributionPoint[] = Array.from(
+    providerAccumulator.values()
+  )
+    .filter((item) => item.amount > 0)
+    .sort((a, b) => b.amount - a.amount)
+    .map((item) => ({
+      ...item,
+      sharePercent:
+        totalModelBaseline > 0
+          ? Number(((item.amount / totalModelBaseline) * 100).toFixed(1))
+          : 0,
+    }));
+
   const workloads: WorkloadBreakdownRowView[] = summary.workloads.map(
     (item) => {
       const resolved =
@@ -366,6 +468,8 @@ export function buildDashboardViewModel(
       combinedLeverContribution,
       standaloneLeverBenchmarks,
       perWorkloadComparison,
+      costByModel,
+      costDistribution,
     },
     workloads,
     topRecommendation: summary.recommendedModel,

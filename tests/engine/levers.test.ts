@@ -23,8 +23,8 @@ describe("Individual optimization levers", () => {
       monthlyRequests: 100_000,
       avgInputTokens: 2_000,
       avgOutputTokens: 200,
-      taskType: "chat_support",
-      qualityRequirement: "balanced",
+      taskType: "chat",
+      qualityRequirement: "good_enough_is_fine",
       repeatedPrefixPercent: 50,
       deferrable24hPercent: 0,
     };
@@ -101,8 +101,8 @@ describe("Individual optimization levers", () => {
       monthlyRequests: 100_000,
       avgInputTokens: 10_000,
       avgOutputTokens: 200,
-      taskType: "extraction",
-      qualityRequirement: "balanced",
+      taskType: "classification_extraction",
+      qualityRequirement: "good_enough_is_fine",
       repeatedPrefixPercent: 50,
       deferrable24hPercent: 0,
     };
@@ -152,8 +152,8 @@ describe("Individual optimization levers", () => {
       monthlyRequests: 100_000,
       avgInputTokens: 2_000,
       avgOutputTokens: 200,
-      taskType: "reasoning",
-      qualityRequirement: "high",
+      taskType: "agentic_multistep",
+      qualityRequirement: "must_stay_frontier",
       repeatedPrefixPercent: 50,
       deferrable24hPercent: 0,
     };
@@ -178,8 +178,8 @@ describe("Individual optimization levers", () => {
       monthlyRequests: 100_000,
       avgInputTokens: 1_000,
       avgOutputTokens: 200,
-      taskType: "extraction",
-      qualityRequirement: "balanced",
+      taskType: "classification_extraction",
+      qualityRequirement: "good_enough_is_fine",
       repeatedPrefixPercent: 80,
       deferrable24hPercent: 0,
     };
@@ -207,8 +207,8 @@ describe("Individual optimization levers", () => {
       monthlyRequests: 100_000,
       avgInputTokens: 1_000,
       avgOutputTokens: 200,
-      taskType: "reasoning",
-      qualityRequirement: "high",
+      taskType: "agentic_multistep",
+      qualityRequirement: "must_stay_frontier",
       repeatedPrefixPercent: 0,
       deferrable24hPercent: 40,
     };
@@ -274,8 +274,8 @@ describe("Individual optimization levers", () => {
       monthlyRequests: 100_000,
       avgInputTokens: 1_000,
       avgOutputTokens: 200,
-      taskType: "reasoning",
-      qualityRequirement: "high",
+      taskType: "agentic_multistep",
+      qualityRequirement: "must_stay_frontier",
       repeatedPrefixPercent: 0,
       deferrable24hPercent: 0,
     };
@@ -314,8 +314,8 @@ describe("Individual optimization levers", () => {
       monthlyRequests: 100_000,
       avgInputTokens: 1_000,
       avgOutputTokens: 200,
-      taskType: "classification",
-      qualityRequirement: "high",
+      taskType: "classification_extraction",
+      qualityRequirement: "must_stay_frontier",
       repeatedPrefixPercent: 0,
       deferrable24hPercent: 0,
     };
@@ -346,7 +346,7 @@ describe("Individual optimization levers", () => {
       baseline: base,
       options: EngineOptionsSchema.parse({
         calculationDate: "2026-12-13",
-        routing: { splitPercentByTask: { classification: 60 } },
+        routing: { splitPercentByTask: { classification_extraction: 60 } },
       }),
     });
     expect(configuredRouting.applicable).toBe(true);
@@ -414,5 +414,66 @@ describe("Individual optimization levers", () => {
     });
     expect(customDiscount.monthlyDiscountAmount).toBe(75);
     expect(customDiscount.monthlyCostAfterDiscount).toBe(425);
+  });
+
+  it("changes downgrade suitability across must_stay_frontier, good_enough_is_fine, cheapest_that_works, task types, and Together AI open-weight", () => {
+    const frontierWorkload: EngineWorkload = {
+      provider: "openai",
+      modelId: "gpt-6.2-astra",
+      monthlyRequests: 100_000,
+      avgInputTokens: 1_000,
+      avgOutputTokens: 200,
+      taskType: "agentic_multistep",
+      qualityRequirement: "must_stay_frontier",
+      repeatedPrefixPercent: 0,
+      deferrable24hPercent: 0,
+    };
+
+    const frontierBase = calculateBaseCost({
+      workload: frontierWorkload,
+      options: defaultOptions,
+    });
+    const frontierDowngrade = calculateModelDowngrade({
+      workload: frontierWorkload,
+      baseline: frontierBase,
+      options: defaultOptions,
+    });
+    expect(frontierDowngrade.applicable).toBe(true);
+    for (const alt of frontierDowngrade.alternatives) {
+      expect(alt.tier).toBe("high");
+    }
+
+    // "good_enough_is_fine" permits balanced mid-tier models too, excluding economical models
+    const goodEnoughDowngrade = calculateModelDowngrade({
+      workload: { ...frontierWorkload, qualityRequirement: "good_enough_is_fine" },
+      baseline: frontierBase,
+      options: defaultOptions,
+    });
+    expect(goodEnoughDowngrade.applicable).toBe(true);
+    expect(
+      goodEnoughDowngrade.alternatives.some((alt) => alt.tier === "balanced")
+    ).toBe(true);
+    for (const alt of goodEnoughDowngrade.alternatives) {
+      expect(alt.tier).not.toBe("economical");
+    }
+
+    // "cheapest_that_works" on code_generation excludes non-coding lightweight models (gpt-6-luna, ministral-3b-2512)
+    // and considers task-capable economical/hosted open-weight models like Qwen/Qwen3.5-9B or deepseek-flash
+    const cheapestCodeDowngrade = calculateModelDowngrade({
+      workload: {
+        ...frontierWorkload,
+        taskType: "code_generation",
+        qualityRequirement: "cheapest_that_works",
+      },
+      baseline: frontierBase,
+      options: { ...defaultOptions, maxAlternativesPerWorkload: 3 },
+    });
+    expect(cheapestCodeDowngrade.applicable).toBe(true);
+    const codeIds = cheapestCodeDowngrade.alternatives.map((a) => a.modelId);
+    expect(codeIds).not.toContain("gpt-6-luna");
+    expect(codeIds).not.toContain("ministral-3b-2512");
+    expect(
+      cheapestCodeDowngrade.alternatives.some((a) => a.provider === "together" || a.tier === "economical")
+    ).toBe(true);
   });
 });

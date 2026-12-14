@@ -2,7 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import React, { Suspense } from "react";
-import { AlertCircle, ArrowLeft } from "lucide-react";
+import { AlertCircle, ArrowLeft, ArrowRight } from "lucide-react";
+import { SpendLensLogo } from "@/components/layout/SpendLensLogo";
 import { PublicReportView } from "@/components/report/PublicReportView";
 import { Button } from "@/components/ui/button";
 import {
@@ -89,30 +90,56 @@ function PublicReportSkeleton() {
 
 export default function PublicReportPage({ params }: ReportPageProps) {
   return (
-    <div className="flex flex-1 flex-col bg-background text-foreground">
-      <header className="border-b border-border">
-        <div className="mx-auto flex max-w-5xl items-center justify-between px-6 py-4">
-          <Link href="/" className="flex items-center gap-2">
-            <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-primary text-sm font-semibold text-primary-foreground">
-              SL
+    <div className="flex min-h-dvh flex-1 flex-col bg-background text-foreground">
+      <header className="sticky top-0 z-20 border-b border-border bg-card/90 backdrop-blur-sm">
+        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
+          <div className="flex items-center gap-3">
+            <SpendLensLogo href="/" />
+            <span className="hidden rounded-full border border-border bg-background px-2.5 py-0.5 text-[11px] font-medium text-muted-foreground sm:inline-flex">
+              Public Financial Report
             </span>
-            <div>
-              <p className="text-sm font-semibold leading-none">SpendLens</p>
-              <p className="text-xs text-muted-foreground">by Meterline</p>
-            </div>
-          </Link>
+          </div>
 
-          <span className="rounded-full border border-border px-3 py-1 text-xs font-medium text-muted-foreground">
-            Shared Report
-          </span>
+          <Button
+            asChild
+            size="sm"
+            className="gap-1.5 bg-slate-900 text-white hover:bg-slate-800"
+          >
+            <Link href="/workloads">
+              <span>Analyze Your Workloads</span>
+              <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+            </Link>
+          </Button>
         </div>
       </header>
 
-      <main className="mx-auto flex w-full max-w-5xl flex-1 flex-col gap-6 px-6 py-10">
+      <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-6 px-4 py-8 sm:px-6 sm:py-10 lg:px-8">
         <Suspense fallback={<PublicReportSkeleton />}>
           <PublicReportContent params={params} />
         </Suspense>
       </main>
+
+      <footer className="border-t border-border bg-card py-6 text-xs text-muted-foreground">
+        <div className="mx-auto flex max-w-6xl flex-col items-start justify-between gap-3 px-4 sm:flex-row sm:items-center sm:px-6 lg:px-8">
+          <div className="flex items-center gap-2.5">
+            <SpendLensLogo href="/" compact />
+            <span>
+              Deterministic LLM Cost Intelligence • Built for Meterline
+            </span>
+          </div>
+          <div className="flex items-center gap-4">
+            <Link href="/" className="hover:text-foreground hover:underline">
+              Product Overview
+            </Link>
+            <Link
+              href="/workloads"
+              className="hover:text-foreground hover:underline"
+            >
+              Run Your Own Analysis
+            </Link>
+          </div>
+        </div>
+      </footer>
     </div>
   );
 }

@@ -1,7 +1,8 @@
 import { NextRequest } from "next/server";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { POST } from "@/app/api/ai/extract/route";
 import {
+  classifySdkError,
   extractWorkloadsFromDescription,
   setGeminiGeneratorForTesting,
 } from "@/lib/ai";
@@ -34,8 +35,8 @@ const validGeminiJson = JSON.stringify({
       monthlyRequests: 50_000,
       avgInputTokens: 1_000,
       avgOutputTokens: 250,
-      taskType: "chat_support",
-      qualityRequirement: "balanced",
+      taskType: "chat",
+      qualityRequirement: "good_enough_is_fine",
       repeatedPrefixPercent: null,
       deferrable24hPercent: null,
       notes: null,
@@ -174,5 +175,58 @@ describe("Rate limiting, $5/day spend limit, and POST /api/ai/extract", () => {
     );
     expect(res3.status).toBe(429);
     expect(res3.headers.get("Retry-After")).not.toBeNull();
+    expect(res3.headers.get("X-Request-Id")).not.toBeNull();
+  });
+
+  it("propagates requestId and distinct upstream error status via POST /api/ai/extract", async () => {
+    process.env.GEMINI_API_KEY = "test-placeholder-only";
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    try {
+      setGeminiGeneratorForTesting({
+        generateJson: async () => {
+          throw classifySdkError({
+            status: 503,
+            message: JSON.stringify({
+              error: {
+                code: 503,
+                status: "UNAVAILABLE",
+                message: "Service temporarily overloaded",
+              },
+            }),
+          });
+        },
+      });
+
+      const res = await POST(
+        new NextRequest("http://localhost:3000/api/ai/extract", {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            "x-forwarded-for": "203.0.113.10",
+          },
+          body: JSON.stringify({
+            description: "We run 50,000 support requests monthly on GPT-6.2 Sol.",
+          }),
+        })
+      );
+
+      expect(res.status).toBe(503);
+      const headerReqId = res.headers.get("X-Request-Id");
+      expect(headerReqId).toBeTruthy();
+
+      const json = (await res.json()) as {
+        ok: boolean;
+        code: string;
+        message: string;
+        requestId: string;
+      };
+      expect(json.ok).toBe(false);
+      expect(json.code).toBe("UPSTREAM_UNAVAILABLE");
+      expect(json.requestId).toBe(headerReqId);
+      expect(json.message).not.toContain("test-placeholder-only");
+    } finally {
+      errorSpy.mockRestore();
+    }
   });
 });

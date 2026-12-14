@@ -2,8 +2,10 @@ import { z } from "zod";
 import { getModelById } from "@/data/model-pricing";
 import { CalendarDateSchema } from "./model";
 import { ProviderIdSchema } from "./provider";
-import { QualityRequirementSchema } from "./quality";
-import { TaskTypeSchema } from "./task-type";
+import {
+  QualityRequirementSchema,
+} from "./quality";
+import { normalizeTaskTypeInput, TaskTypeEnumSchema } from "./task-type";
 import { WORKLOAD_NUMERIC_LIMITS, WorkloadBaseSchema } from "./workload";
 
 /**
@@ -57,7 +59,19 @@ export const EngineRoutingOptionsSchema = z.object({
     .record(z.string(), z.number().min(0).max(100))
     .default({}),
   splitPercentByTask: z
-    .partialRecord(TaskTypeSchema, z.number().min(0).max(100))
+    .preprocess((raw) => {
+      if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
+        return raw;
+      }
+      const normalized: Record<string, unknown> = {};
+      for (const [key, value] of Object.entries(raw)) {
+        const mappedKey = normalizeTaskTypeInput(key);
+        if (typeof mappedKey === "string") {
+          normalized[mappedKey] = value;
+        }
+      }
+      return normalized;
+    }, z.partialRecord(TaskTypeEnumSchema, z.number().min(0).max(100)))
     .default({}),
   secondaryMinQuality: QualityRequirementSchema.optional(),
   secondaryModel: z

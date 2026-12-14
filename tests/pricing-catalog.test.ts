@@ -167,7 +167,7 @@ describe("ModelCatalogEntrySchema and validatePricingCatalog negative checks", (
     officialPricingUrl: "https://openai.com/api/pricing/",
     verifiedAt: "2026-12-11",
     pricingConditions: "Test pricing condition.",
-    supportedTaskTypes: ["classification" as const],
+    supportedTaskTypes: ["classification_extraction" as const],
     isOpenWeight: false,
   };
 

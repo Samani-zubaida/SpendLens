@@ -57,6 +57,11 @@ function getFieldStatus(
   return { kind: "explicit" };
 }
 
+const OPTIONAL_PERCENTAGE_FIELDS = new Set<WorkloadFieldName>([
+  "repeatedPrefixPercent",
+  "deferrable24hPercent",
+]);
+
 function FieldProvenanceBadge({
   draft,
   field,
@@ -67,6 +72,18 @@ function FieldProvenanceBadge({
   const status = getFieldStatus(draft, field);
 
   if (status.kind === "missing") {
+    if (OPTIONAL_PERCENTAGE_FIELDS.has(field)) {
+      return (
+        <span
+          title="Leave blank or 0 to safely assume 0% (no caching/batch savings estimated until specified)."
+          className="inline-flex items-center gap-1 rounded-full border border-border bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground"
+        >
+          <HelpCircle className="h-3 w-3" aria-hidden="true" />
+          Unstated (assumes 0%)
+        </span>
+      );
+    }
+
     return (
       <span className="inline-flex items-center gap-1 rounded-full border border-destructive/40 bg-destructive/10 px-2 py-0.5 text-[11px] font-medium text-destructive">
         <HelpCircle className="h-3 w-3" aria-hidden="true" />
@@ -492,7 +509,7 @@ export function ExtractionReviewPanel({
                       htmlFor={`${panelId}-${draftId}-qualityRequirement`}
                       className="text-sm font-medium text-foreground"
                     >
-                      Minimum quality *
+                      Quality requirement *
                     </label>
                     <FieldProvenanceBadge
                       draft={draft}
@@ -512,7 +529,7 @@ export function ExtractionReviewPanel({
                     aria-invalid={fieldErrors.qualityRequirement ? "true" : "false"}
                     className={inputClass}
                   >
-                    <option value="">Select quality tier...</option>
+                    <option value="">Select quality requirement...</option>
                     {QUALITY_REQUIREMENTS.map((tier) => (
                       <option key={tier} value={tier}>
                         {QUALITY_TIER_LABELS[tier]}
@@ -562,9 +579,13 @@ export function ExtractionReviewPanel({
                     placeholder="Defaults to 0 if unknown"
                     className={inputClass}
                   />
-                  {fieldErrors.repeatedPrefixPercent && (
+                  {fieldErrors.repeatedPrefixPercent ? (
                     <p className="mt-1 text-xs text-destructive">
                       Error: {fieldErrors.repeatedPrefixPercent}
+                    </p>
+                  ) : (
+                    <p className="mt-1 text-[11px] text-muted-foreground">
+                      0–100%. If omitted, safely defaults to 0% (no caching savings).
                     </p>
                   )}
                 </div>
@@ -605,9 +626,13 @@ export function ExtractionReviewPanel({
                     placeholder="Defaults to 0 if unknown"
                     className={inputClass}
                   />
-                  {fieldErrors.deferrable24hPercent && (
+                  {fieldErrors.deferrable24hPercent ? (
                     <p className="mt-1 text-xs text-destructive">
                       Error: {fieldErrors.deferrable24hPercent}
+                    </p>
+                  ) : (
+                    <p className="mt-1 text-[11px] text-muted-foreground">
+                      0–100%. If omitted, safely defaults to 0% (no batch savings).
                     </p>
                   )}
                 </div>

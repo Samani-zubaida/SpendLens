@@ -1,10 +1,13 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   GeminiClientError,
+  classifySdkError,
   extractWorkloadsFromDescription,
+  sanitizeDiagnosticMessage,
   type GeminiContentGenerator,
 } from "@/lib/ai";
 import {
+  getDailySpendStatus,
   resetDailySpendForTesting,
   resetRateLimiterForTesting,
 } from "@/lib/limits";
@@ -38,8 +41,8 @@ describe("Gemini natural-language workload extraction", () => {
           monthlyRequests: 100_000,
           avgInputTokens: 2_000,
           avgOutputTokens: 500,
-          taskType: "chat_support",
-          qualityRequirement: "economical",
+          taskType: "chat",
+          qualityRequirement: "cheapest_that_works",
           repeatedPrefixPercent: null,
           deferrable24hPercent: 30,
           notes: null,
@@ -112,7 +115,7 @@ describe("Gemini natural-language workload extraction", () => {
       monthlyRequests: null,
       avgInputTokens: null,
       avgOutputTokens: null,
-      taskType: "coding",
+      taskType: "code_generation",
       qualityRequirement: null,
       repeatedPrefixPercent: null,
       deferrable24hPercent: null,
@@ -139,8 +142,8 @@ describe("Gemini natural-language workload extraction", () => {
       monthlyRequests: 1000,
       avgInputTokens: 500,
       avgOutputTokens: 100,
-      taskType: "coding",
-      qualityRequirement: "high",
+      taskType: "code_generation",
+      qualityRequirement: "must_stay_frontier",
     });
     expect(invalidCombo.success).toBe(false);
 
@@ -150,8 +153,8 @@ describe("Gemini natural-language workload extraction", () => {
       monthlyRequests: 1000,
       avgInputTokens: 500,
       avgOutputTokens: 100,
-      taskType: "coding",
-      qualityRequirement: "balanced",
+      taskType: "code_generation",
+      qualityRequirement: "good_enough_is_fine",
       deferrable24hPercent: 125,
     });
     expect(invalidPercent.success).toBe(false);
@@ -162,8 +165,8 @@ describe("Gemini natural-language workload extraction", () => {
       monthlyRequests: 1000,
       avgInputTokens: -200,
       avgOutputTokens: 100,
-      taskType: "coding",
-      qualityRequirement: "balanced",
+      taskType: "code_generation",
+      qualityRequirement: "good_enough_is_fine",
     });
     expect(negativeTokens.success).toBe(false);
 
@@ -243,6 +246,184 @@ describe("Gemini natural-language workload extraction", () => {
       expect(errRes.code).toBe("UPSTREAM_ERROR");
       expect(errRes.message).not.toContain("secret");
       expect(errRes.message).not.toContain("stack");
+    }
+  });
+
+  it("classifies Gemini auth, model, bad-request, unavailable, and timeout errors without hiding behind a generic 502", async () => {
+    const authErr = classifySdkError({
+      status: 403,
+      message: JSON.stringify({
+        error: {
+          code: 403,
+          status: "PERMISSION_DENIED",
+          message: "API key not valid for key=AIzaSyDummySecretValue123456",
+        },
+      }),
+    });
+    expect(authErr.code).toBe("AI_AUTH_ERROR");
+    expect(authErr.diagnostics.category).toBe("gemini_auth_error");
+    expect(authErr.diagnostics.providerStatus).toBe(403);
+    expect(authErr.diagnostics.sanitizedDetail).not.toContain("AIzaSyDummySecretValue123456");
+
+    const modelErr = classifySdkError({
+      status: 404,
+      message: JSON.stringify({
+        error: {
+          code: 404,
+          status: "NOT_FOUND",
+          message: "models/unknown-model is not found for API version v1beta",
+        },
+      }),
+    });
+    expect(modelErr.code).toBe("UNSUPPORTED_MODEL");
+    expect(modelErr.diagnostics.category).toBe("gemini_unsupported_model");
+    expect(modelErr.diagnostics.providerStatus).toBe(404);
+
+    const badReqErr = classifySdkError({
+      status: 400,
+      message: JSON.stringify({
+        error: {
+          code: 400,
+          status: "INVALID_ARGUMENT",
+          message: "Invalid JSON schema constraint",
+        },
+      }),
+    });
+    expect(badReqErr.code).toBe("UPSTREAM_BAD_REQUEST");
+    expect(badReqErr.diagnostics.category).toBe("gemini_bad_request");
+
+    const unavailableErr = classifySdkError({
+      status: 503,
+      message: JSON.stringify({
+        error: {
+          code: 503,
+          status: "UNAVAILABLE",
+          message: "This model is currently experiencing high demand.",
+        },
+      }),
+    });
+    expect(unavailableErr.code).toBe("UPSTREAM_UNAVAILABLE");
+    expect(unavailableErr.diagnostics.category).toBe("gemini_upstream_unavailable");
+    expect(unavailableErr.diagnostics.providerStatus).toBe(503);
+
+    const timeoutErr = classifySdkError(new DOMException("Timed out", "TimeoutError"));
+    expect(timeoutErr.code).toBe("TIMEOUT");
+    expect(timeoutErr.diagnostics.category).toBe("gemini_timeout");
+
+    expect(
+      sanitizeDiagnosticMessage("GET https://example.com?key=AIzaFake1234567890&x=1")
+    ).not.toContain("AIzaFake1234567890");
+  });
+
+  it("logs structured diagnostics with errorCategory, providerStatus, and requestId and maps 503 unavailable cleanly", async () => {
+    const fixedDate = new Date("2026-12-14T21:04:31Z");
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    try {
+      const unavailableGen = createMockGenerator(async () => {
+        throw classifySdkError({
+          status: 503,
+          message: JSON.stringify({
+            error: {
+              code: 503,
+              status: "UNAVAILABLE",
+              message: "The model is overloaded. Please try again later.",
+            },
+          }),
+        });
+      });
+
+      const res = await extractWorkloadsFromDescription(
+        { description: "We run 50,000 support requests monthly on GPT-6.2 Sol." },
+        {
+          requestId: "req-diag-503",
+          generator: unavailableGen,
+          bypassConfigCheck: true,
+          now: fixedDate,
+        }
+      );
+
+      expect(res.ok).toBe(false);
+      if (!res.ok) {
+        expect(res.code).toBe("UPSTREAM_UNAVAILABLE");
+        expect(res.status).toBe(503);
+        expect(res.requestId).toBe("req-diag-503");
+        expect(res.message).toContain("temporarily busy or unavailable");
+      }
+
+      expect(errorSpy).toHaveBeenCalledTimes(1);
+      const loggedJson = JSON.parse(String(errorSpy.mock.calls[0]?.[1])) as Record<
+        string,
+        unknown
+      >;
+      expect(loggedJson.requestId).toBe("req-diag-503");
+      expect(loggedJson.errorCategory).toBe("gemini_upstream_unavailable");
+      expect(loggedJson.providerStatus).toBe(503);
+      expect(loggedJson.providerCode).toBe("UNAVAILABLE");
+
+      // Auth failure releases pre-flight budget rather than consuming the $5 daily cap
+      await resetDailySpendForTesting();
+      const authGen = createMockGenerator(async () => {
+        throw classifySdkError({
+          status: 401,
+          message: "API key not valid",
+        });
+      });
+      const authRes = await extractWorkloadsFromDescription(
+        { description: "We run 50,000 support requests monthly on GPT-6.2 Sol." },
+        {
+          requestId: "req-diag-401",
+          generator: authGen,
+          bypassConfigCheck: true,
+          now: fixedDate,
+        }
+      );
+      expect(authRes.ok).toBe(false);
+      if (!authRes.ok) {
+        expect(authRes.code).toBe("AI_AUTH_ERROR");
+        expect(authRes.status).toBe(503);
+      }
+      const statusAfterAuth = await getDailySpendStatus(fixedDate, 5.0);
+      expect(statusAfterAuth.spentUsd).toBe(0);
+    } finally {
+      errorSpy.mockRestore();
+    }
+  });
+
+  it("handles empty or safety-blocked Gemini responses with diagnostic metadata", async () => {
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const blockedGen = createMockGenerator(async () => ({
+        text: "",
+        model: "gemini-3.5-flash-lite",
+        inputTokens: 150,
+        outputTokens: 0,
+        usageMetadataPresent: true,
+        responseId: "resp-blocked-1",
+        blockReason: "SAFETY",
+      }));
+
+      const res = await extractWorkloadsFromDescription(
+        { description: "We run 50,000 support requests monthly on GPT-6.2 Sol." },
+        { requestId: "req-blocked-1", generator: blockedGen, bypassConfigCheck: true }
+      );
+
+      expect(res.ok).toBe(false);
+      if (!res.ok) {
+        expect(res.code).toBe("INVALID_AI_OUTPUT");
+        expect(res.status).toBe(502);
+        expect(res.message).toContain("filtering");
+      }
+
+      const loggedJson = JSON.parse(String(errorSpy.mock.calls[0]?.[1])) as Record<
+        string,
+        unknown
+      >;
+      expect(loggedJson.errorCategory).toBe("gemini_blocked_response");
+      expect(loggedJson.responseId).toBe("resp-blocked-1");
+      expect(loggedJson.blockReason).toBe("SAFETY");
+    } finally {
+      errorSpy.mockRestore();
     }
   });
 });

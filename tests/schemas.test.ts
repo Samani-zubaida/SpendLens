@@ -1,8 +1,14 @@
 import { describe, expect, it } from "vitest";
 import {
   NaturalLanguageExtractionResultSchema,
+  PROVIDER_IDS,
+  QUALITY_REQUIREMENTS,
+  QUALITY_TIER_LABELS,
+  TASK_TYPES,
+  TASK_TYPE_LABELS,
   WorkloadCollectionSchema,
   WorkloadSchema,
+  convertDraftToValidatedWorkload,
 } from "@/lib/schemas";
 
 describe("WorkloadSchema and WorkloadCollectionSchema", () => {
@@ -12,8 +18,8 @@ describe("WorkloadSchema and WorkloadCollectionSchema", () => {
     monthlyRequests: 100_000,
     avgInputTokens: 1_200,
     avgOutputTokens: 350,
-    taskType: "chat_support" as const,
-    qualityRequirement: "balanced" as const,
+    taskType: "chat" as const,
+    qualityRequirement: "good_enough_is_fine" as const,
     repeatedPrefixPercent: 40,
     deferrable24hPercent: 25,
   };
@@ -25,8 +31,8 @@ describe("WorkloadSchema and WorkloadCollectionSchema", () => {
       monthlyRequests: 50_000,
       avgInputTokens: 800,
       avgOutputTokens: 200,
-      taskType: "coding",
-      qualityRequirement: "balanced",
+      taskType: "code_generation",
+      qualityRequirement: "good_enough_is_fine",
     });
 
     expect(parsed.repeatedPrefixPercent).toBe(0);
@@ -46,8 +52,8 @@ describe("WorkloadSchema and WorkloadCollectionSchema", () => {
           monthlyRequests: 25_000,
           avgInputTokens: 2_500,
           avgOutputTokens: 600,
-          taskType: "reasoning",
-          qualityRequirement: "high",
+          taskType: "agentic_multistep",
+          qualityRequirement: "must_stay_frontier",
         },
         {
           provider: "deepseek",
@@ -55,8 +61,8 @@ describe("WorkloadSchema and WorkloadCollectionSchema", () => {
           monthlyRequests: 500_000,
           avgInputTokens: 400,
           avgOutputTokens: 100,
-          taskType: "classification",
-          qualityRequirement: "economical",
+          taskType: "classification_extraction",
+          qualityRequirement: "cheapest_that_works",
         },
       ],
     });
@@ -167,8 +173,8 @@ describe("NaturalLanguageExtractionResultSchema", () => {
           monthlyRequests: 250_000,
           avgInputTokens: 600,
           avgOutputTokens: 120,
-          taskType: "classification",
-          qualityRequirement: "economical",
+          taskType: "classification_extraction",
+          qualityRequirement: "cheapest_that_works",
           inferredFields: [
             {
               field: "avgOutputTokens",
@@ -194,8 +200,8 @@ describe("NaturalLanguageExtractionResultSchema", () => {
           monthlyRequests: 10_000,
           avgInputTokens: 500,
           avgOutputTokens: 150,
-          taskType: "extraction",
-          qualityRequirement: "balanced",
+          taskType: "classification_extraction",
+          qualityRequirement: "good_enough_is_fine",
           inferredFields: [
             {
               field: "monthlyRequests",
@@ -208,5 +214,88 @@ describe("NaturalLanguageExtractionResultSchema", () => {
     });
 
     expect(result.success).toBe(false);
+  });
+
+  it("supports all 6 canonical task types, 3 quality requirements, 6 providers, legacy normalization, and safe 0% inference logging", () => {
+    expect(TASK_TYPES).toEqual([
+      "chat",
+      "classification_extraction",
+      "summarization",
+      "code_generation",
+      "rag_qa",
+      "agentic_multistep",
+    ]);
+    expect(TASK_TYPE_LABELS.rag_qa).toBe("RAG / Q&A");
+    expect(TASK_TYPE_LABELS.agentic_multistep).toBe("Agentic / Multi-step");
+
+    expect(QUALITY_REQUIREMENTS).toEqual([
+      "must_stay_frontier",
+      "good_enough_is_fine",
+      "cheapest_that_works",
+    ]);
+    expect(QUALITY_TIER_LABELS).toEqual({
+      must_stay_frontier: "Must stay frontier",
+      good_enough_is_fine: "Good enough is fine",
+      cheapest_that_works: "Cheapest that works",
+    });
+    expect(PROVIDER_IDS).toContain("together");
+
+    // Backwards-compatible legacy enum normalization
+    const legacy = WorkloadSchema.parse({
+      provider: "together",
+      modelId: "Qwen/Qwen4-Max",
+      monthlyRequests: 10_000,
+      avgInputTokens: 500,
+      avgOutputTokens: 100,
+      taskType: "chat_support",
+      qualityRequirement: "balanced",
+    });
+    expect(legacy.taskType).toBe("chat");
+    expect(legacy.qualityRequirement).toBe("good_enough_is_fine");
+
+    // Draft promotion transparently records safe 0% default in inferredFields when percentages omitted
+    const draft = NaturalLanguageExtractionResultSchema.parse({
+      workloads: [
+        {
+          provider: "openai",
+          modelId: "gpt-6.2-sol",
+          monthlyRequests: 25_000,
+          avgInputTokens: 1_000,
+          avgOutputTokens: 200,
+          taskType: "rag_qa",
+          qualityRequirement: "cheapest_that_works",
+          repeatedPrefixPercent: null,
+          deferrable24hPercent: null,
+          explicitFields: [
+            "provider",
+            "modelId",
+            "monthlyRequests",
+            "avgInputTokens",
+            "avgOutputTokens",
+            "taskType",
+            "qualityRequirement",
+          ],
+          inferredFields: [],
+          missingFields: ["repeatedPrefixPercent", "deferrable24hPercent"],
+        },
+      ],
+    }).workloads[0]!;
+
+    const promoted = convertDraftToValidatedWorkload(draft);
+    expect(promoted.success).toBe(true);
+    if (promoted.success) {
+      expect(promoted.data.repeatedPrefixPercent).toBe(0);
+      expect(promoted.data.deferrable24hPercent).toBe(0);
+      expect(
+        promoted.data.inferredFields?.some(
+          (i) => i.field === "repeatedPrefixPercent" && i.reason.includes("0%")
+        )
+      ).toBe(true);
+      expect(
+        promoted.data.inferredFields?.some(
+          (i) => i.field === "deferrable24hPercent" && i.reason.includes("0%")
+        )
+      ).toBe(true);
+    }
   });
 });

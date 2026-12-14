@@ -2,9 +2,12 @@ import { describe, expect, it } from "vitest";
 import {
   WORKSPACE_STORAGE_KEY,
   WORKSPACE_STORAGE_VERSION,
+  clearIntakeDraftStorage,
   createDefaultEngineOptions,
+  loadIntakeDraftFromStorage,
   loadWorkspaceFromStorage,
   parseStoredWorkspace,
+  saveIntakeDraftToStorage,
   saveWorkspaceToStorage,
 } from "@/components/calculator/storage";
 import {
@@ -24,8 +27,8 @@ const BASE_WORKLOAD: Workload = {
   monthlyRequests: 100_000,
   avgInputTokens: 2_000,
   avgOutputTokens: 500,
-  taskType: "chat_support",
-  qualityRequirement: "balanced",
+  taskType: "chat",
+  qualityRequirement: "good_enough_is_fine",
   repeatedPrefixPercent: 40,
   deferrable24hPercent: 20,
 };
@@ -222,5 +225,60 @@ describe("Phase 5 workload list & localStorage persistence", () => {
     );
     expect(ok).toBe(false);
     expect(storage.getItem(WORKSPACE_STORAGE_KEY)).toBeNull();
+  });
+
+  it("persists multi-line manual drafts and AI extraction drafts across simulated page reloads and clears cleanly", () => {
+    const storage = createMemoryStorage();
+    const draftPayload = {
+      activeTab: "manual" as const,
+      description: "Support bot + nightly digest",
+      manualLines: [
+        {
+          lineId: "line-1",
+          name: "Customer Chatbot",
+          provider: "openai",
+          modelId: "gpt-6.2-sol",
+          monthlyRequests: "100000",
+          avgInputTokens: "1200",
+          avgOutputTokens: "300",
+          taskType: "chat",
+          qualityRequirement: "good_enough_is_fine",
+          repeatedPrefixPercent: "30",
+          deferrable24hPercent: "0",
+          notes: "",
+        },
+        {
+          lineId: "line-2",
+          name: "Nightly Summarisation",
+          provider: "together",
+          modelId: "Qwen/Qwen3.5-9B",
+          monthlyRequests: "40000",
+          avgInputTokens: "3000",
+          avgOutputTokens: "400",
+          taskType: "summarization",
+          qualityRequirement: "cheapest_that_works",
+          repeatedPrefixPercent: "0",
+          deferrable24hPercent: "100",
+          notes: "",
+        },
+      ],
+    };
+
+    const initialFallback: typeof draftPayload = {
+      activeTab: "manual",
+      description: "",
+      manualLines: [],
+    };
+
+    expect(saveIntakeDraftToStorage(draftPayload, storage)).toBe(true);
+    const restored = loadIntakeDraftFromStorage(initialFallback, storage);
+    expect(restored.activeTab).toBe("manual");
+    expect(restored.manualLines).toHaveLength(2);
+    expect(restored.manualLines[1]?.provider).toBe("together");
+    expect(restored.manualLines[1]?.qualityRequirement).toBe("cheapest_that_works");
+
+    clearIntakeDraftStorage(storage);
+    const afterClear = loadIntakeDraftFromStorage(initialFallback, storage);
+    expect(afterClear.manualLines).toHaveLength(0);
   });
 });

@@ -221,6 +221,30 @@ export function convertDraftToValidatedWorkload(draft: ExtractedWorkload): {
   fieldErrors: Partial<Record<string, string>>;
   formError: string;
 } {
+  const inferred = [...draft.inferredFields];
+  if (
+    draft.repeatedPrefixPercent === null &&
+    !inferred.some((item) => item.field === "repeatedPrefixPercent")
+  ) {
+    inferred.push({
+      field: "repeatedPrefixPercent",
+      confidence: "low",
+      reason:
+        "Not specified; safely assumed 0% so unverified caching savings are excluded.",
+    });
+  }
+  if (
+    draft.deferrable24hPercent === null &&
+    !inferred.some((item) => item.field === "deferrable24hPercent")
+  ) {
+    inferred.push({
+      field: "deferrable24hPercent",
+      confidence: "low",
+      reason:
+        "Not specified; safely assumed 0% so asynchronous batch savings are not overestimated.",
+    });
+  }
+
   const candidate = {
     id: draft.id,
     name: draft.name ?? undefined,
@@ -234,8 +258,7 @@ export function convertDraftToValidatedWorkload(draft: ExtractedWorkload): {
     repeatedPrefixPercent: draft.repeatedPrefixPercent ?? 0,
     deferrable24hPercent: draft.deferrable24hPercent ?? 0,
     notes: draft.notes ?? undefined,
-    inferredFields:
-      draft.inferredFields.length > 0 ? draft.inferredFields : undefined,
+    inferredFields: inferred.length > 0 ? inferred : undefined,
   };
 
   const parsed = WorkloadSchema.safeParse(candidate);

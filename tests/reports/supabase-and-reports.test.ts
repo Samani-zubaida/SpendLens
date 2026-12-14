@@ -33,8 +33,8 @@ const SAMPLE_WORKLOAD = {
   monthlyRequests: 100_000,
   avgInputTokens: 2_000,
   avgOutputTokens: 500,
-  taskType: "chat_support" as const,
-  qualityRequirement: "balanced" as const,
+  taskType: "chat" as const,
+  qualityRequirement: "good_enough_is_fine" as const,
   repeatedPrefixPercent: 40,
   deferrable24hPercent: 25,
 };

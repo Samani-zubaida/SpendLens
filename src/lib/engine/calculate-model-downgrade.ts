@@ -1,9 +1,11 @@
 import { MODEL_PRICING_CATALOG } from "@/data/model-pricing";
-import type {
-  EngineOptions,
-  EngineWorkload,
-  ModelCatalogEntry,
-  ModelTier,
+import {
+  QUALITY_REQUIREMENT_MIN_TIER,
+  type EngineOptions,
+  type EngineWorkload,
+  type ModelCatalogEntry,
+  type ModelTier,
+  type QualityRequirement,
 } from "@/lib/schemas";
 import type {
   ModelAlternative,
@@ -21,9 +23,10 @@ const TIER_RANK: Record<ModelTier, number> = {
 
 export function meetsQualityRequirement(
   candidateTier: ModelTier,
-  requiredTier: ModelTier
+  requiredQuality: QualityRequirement
 ): boolean {
-  return TIER_RANK[candidateTier] >= TIER_RANK[requiredTier];
+  const minTier = QUALITY_REQUIREMENT_MIN_TIER[requiredQuality];
+  return TIER_RANK[candidateTier] >= TIER_RANK[minTier];
 }
 
 function buildAlternativeLimitations(candidate: ModelCatalogEntry): string[] {

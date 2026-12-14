@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ShareReportActions } from "@/components/report/ShareReportActions";
+import { recordSavedReport } from "@/lib/reports/local-reports";
 import type { EngineOptions, Workload } from "@/lib/schemas";
 import type { PortfolioOptimizationSummary } from "@/types/engine";
 import { formatUsd } from "./dashboard-selectors";
@@ -149,6 +150,8 @@ export function SaveReportCard({
         message?: string;
         report?: {
           publicId: string;
+          title?: string | null;
+          createdAt?: string;
           reportPath?: string;
           reportUrl?: string | null;
           calculationResults: PortfolioOptimizationSummary;
@@ -169,15 +172,39 @@ export function SaveReportCard({
         return;
       }
 
+      const resolvedPath =
+        payload.report.reportPath ?? `/report/${payload.report.publicId}`;
+      const serverCalc = payload.report.calculationResults;
+      const emailStatus = payload.email?.status ?? "pending";
+
+      recordSavedReport({
+        publicId: payload.report.publicId,
+        title:
+          payload.report.title && payload.report.title.trim().length > 0
+            ? payload.report.title.trim()
+            : "LLM Cost Intelligence Report",
+        createdAt: payload.report.createdAt ?? new Date().toISOString(),
+        reportPath: resolvedPath,
+        reportUrl: payload.report.reportUrl ?? null,
+        calculationDate: serverCalc.calculationDate,
+        workloadCount: serverCalc.workloads.length,
+        resolvedWorkloadCount:
+          serverCalc.workloads.length - serverCalc.unresolvedWorkloadCount,
+        totalCurrentMonthlySpend: serverCalc.totalCurrentMonthlySpend,
+        totalOptimizedMonthlySpend: serverCalc.totalOptimizedMonthlySpend,
+        totalMonthlySavings: serverCalc.totalMonthlySavings,
+        savingsPercentage: serverCalc.savingsPercentage,
+        hasIncompletePricing: serverCalc.hasIncompletePricing,
+        emailStatus,
+      });
+
       setSaveState({
         kind: "saved",
         publicId: payload.report.publicId,
-        reportPath:
-          payload.report.reportPath ?? `/report/${payload.report.publicId}`,
+        reportPath: resolvedPath,
         reportUrl: payload.report.reportUrl ?? null,
         deduplicated: Boolean(payload.deduplicated),
-        serverMonthlySavings:
-          payload.report.calculationResults.totalMonthlySavings,
+        serverMonthlySavings: serverCalc.totalMonthlySavings,
         email: payload.email ?? { status: "pending" },
       });
     } catch {
