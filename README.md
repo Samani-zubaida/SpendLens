@@ -53,26 +53,30 @@
 ## Screenshots
 
 ### 1. Workload Input
-<img width="1895" height="898" alt="image" src="https://github.com/user-attachments/assets/491b0b90-1872-4d53-8be3-824427eb9366" />
+<img width="1920" height="1080" alt="2026-12-15 (23)" src="https://github.com/user-attachments/assets/1f2be6d7-fefc-4f16-b4fe-8b1ff54dd57e" />
+<img width="1920" height="1080" alt="2026-12-15 (22)" src="https://github.com/user-attachments/assets/7b592d33-9649-42cd-ba3d-9ae296de75a5" />
+
 
 
 ### 2. Dashboard and Cost Analysis
-<img width="1894" height="916" alt="image" src="https://github.com/user-attachments/assets/56c55e7e-66f2-4138-a63b-663de9a88082" />
-<img width="1894" height="914" alt="image" src="https://github.com/user-attachments/assets/54b8312e-1428-4b22-9ef0-606f4adcd483" />
-<img width="1920" height="922" alt="image" src="https://github.com/user-attachments/assets/b14b5cf9-9f4c-4492-b47b-0c94d057dbd0" />
-<img width="1897" height="821" alt="image" src="https://github.com/user-attachments/assets/4bb9cfe2-5a60-4875-9ea2-8f89f2f50a2c" />
-
+<img width="1920" height="1080" alt="2026-12-15 (24)" src="https://github.com/user-attachments/assets/a0a01e91-e77f-4ff8-9900-5f2417bf3914" />
+<img width="1920" height="1080" alt="2026-12-15 (25)" src="https://github.com/user-attachments/assets/d89969c0-18ad-4e2e-8dda-92c7d31ab800" />
+<img width="1920" height="1080" alt="2026-12-15 (27)" src="https://github.com/user-attachments/assets/d627a4b8-8332-4587-a832-a6c9e9503041" />
+<img width="1920" height="1080" alt="2026-12-15 (26)" src="https://github.com/user-attachments/assets/209102e3-0e50-4fa2-9352-15d5719c6691" />
+<img width="1920" height="1080" alt="2026-12-15 (29)" src="https://github.com/user-attachments/assets/06cdc3b7-768a-4280-97bc-dfe7b386acb3" />
+<img width="1920" height="1080" alt="2026-12-15 (28)" src="https://github.com/user-attachments/assets/08f03a98-381e-4b05-90f0-c80f0e60d3f8" />
+<img width="1920" height="1080" alt="2026-12-15 (30)" src="https://github.com/user-attachments/assets/7ad43883-9d79-4726-8b93-16f0724e69bb" />
 
 ### 3. Public Shareable Report
-<img width="1891" height="509" alt="image" src="https://github.com/user-attachments/assets/5a067152-9a54-4437-be14-95b15985ad17" />
-![Uploading image.png…]()
+<img width="1920" height="1080" alt="2026-12-15 (31)" src="https://github.com/user-attachments/assets/2d5f4070-0cf0-495f-8ea6-14a998c89177" />
+<img width="1920" height="1080" alt="2026-12-15 (32)" src="https://github.com/user-attachments/assets/ffbd9aa2-4eb0-478c-89c9-a741ef5ff3ee" />
 
 
 ---
 
 ## Demo Video
 
-<!-- Add demo video link here -->
+[<!-- Add demo video link here -->](https://drive.google.com/drive/u/0/folders/1MmOIlXPffTqwH5u5WP8d6wZMRcl1ttlG)
 
 ---
 
