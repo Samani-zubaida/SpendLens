@@ -1,38 +1,62 @@
-# SpendLens – Build & Implementation Log
+# SpendLens — Build Log
 
-Chronological log of architectural and implementation milestones across Phases 1–7 for SpendLens (Meterline).
+This document tracks my six-day development journey building SpendLens, an LLM Cost Intelligence and Optimization Platform. It records the work completed, lessons learned, challenges, and next steps for each development day.
 
----
+## Day 1 — 2026-12-11
 
-## Phase 1 — Project Initialization
-- Initialized Next.js App Router application (`next` 16.5.1, React 19, TypeScript, Tailwind CSS v4, `src/` directory).
-- Added core dependencies (`zod`, `recharts`, `lucide-react`, `clsx`, `tailwind-merge`, `class-variance-authority`, `vitest`).
-- Configured `.env.example`, `.gitignore`, `README.md`, and `ARCHITECTURE.md`.
+**Hours worked:** 4
 
-## Phase 2 — Data Foundation, Zod Schemas & Pricing Catalog
-- Implemented modular Zod schemas (`provider`, `task-type`, `quality`, `model`, `workload`, `extraction`) under `src/lib/schemas/`.
-- Built and source-audited the verified 6-provider pricing catalog in `src/data/model-pricing.ts` covering OpenAI, Anthropic, Google Gemini, Mistral, DeepSeek, and Together AI, documented in `PRICING_SOURCES.md` and `MODEL_TIERS.md`.
+**Shipped today:** Started the SpendLens project and established its technical foundation. Set up Next.js, TypeScript, Tailwind CSS, and the initial project structure. Defined the main requirements, including workload management, model pricing, cost calculation, and optimization.
 
-## Phase 3 — Deterministic Cost & Optimization Engine
-- Implemented pure, React-free, LLM-free TypeScript calculation modules under `src/lib/engine/` (`calculate-base-cost`, `calculate-caching-savings`, `calculate-batch-savings`, `calculate-model-downgrade`, `calculate-model-routing`, `calculate-committed-capacity`, `calculate-optimized-cost`).
-- Removed silent caching assumptions (requiring explicit cache-write/storage configuration where providers charge fees) and documented formulas in `ENGINE_METHODOLOGY.md`.
+**Learned:** Understood how to structure a full-stack Next.js application and organize its components, libraries, and project requirements.
 
-## Phase 4 — Gemini Natural-Language Workload Intake
-- Integrated official `@google/genai` server-side extraction (`src/lib/ai/`, `POST /api/ai/extract`) with Zod output validation (`NaturalLanguageExtractionResultSchema`), explicit inferred/missing field tracking, and `PROMPTS.md`.
-- Implemented human-review intake UI (`WorkloadIntakeWorkspace`, `NaturalLanguageIntake`, `ExtractionReviewPanel`, `ManualWorkloadForm`) with manual fallback.
+**Stuck on:** Deciding how to organize model pricing information and calculate costs accurately across different LLM providers.
 
-## Phase 5 — Results Dashboard & Cost Visualization
-- Added safe Zod-validated `localStorage` persistence (`storage.ts`), inline workload editing/deletion (`WorkloadListSection`), engine-aligned settings (`OptimizationSettingsPanel`), and explicit **Calculate Savings** execution (`workspace-state.ts`).
-- Built `ResultsDashboard`, `dashboard-selectors.ts`, and `SavingsCharts` (3 Recharts visualizations) enforcing `$50` / `$1,000` business messaging and incomplete-pricing warnings.
+**Tomorrow:** Research LLM providers, API pricing, available models, and workload requirements.
 
-## Phase 6 — Supabase Backend, Persistent Guards, Transactional Email & Lead Capture
-- Added `@supabase/supabase-js` and server-only client/repository (`src/lib/db/supabase.ts`, `src/lib/db/reports.ts`).
-- Implemented transactional report email delivery (`src/lib/email/`, `POST /api/email/test`) and subsequently migrated from Resend to **Gmail SMTP via Nodemailer** (`smtp.gmail.com:465` TLS, `pool: false` for Vercel serverless compatibility, using `GMAIL_USER`, `GMAIL_APP_PASSWORD`, and optional `EMAIL_FROM_NAME`) with strict error classification and persistence isolation.
-- Created SQL migration `supabase/migrations/202612130001_spendlens_phase6.sql` (`reports`, `leads`, `rate_limits`, `gemini_daily_budgets`, `gemini_usage`, and atomic `FOR UPDATE` PostgreSQL RPCs) and applied it to the live Supabase project.
-- Replaced in-memory runtime guards with Supabase-backed `SupabaseRateLimitStore` and atomic `SupabaseDailySpendStore`, implemented `POST /api/reports` with server-side recalculation, and added `SaveReportCard`.
+## Day 2 — 2026-12-12
 
-## Phase 7 — Public Share Pages, Open Graph Previews & CI/CD
-- Added PII-safe public report lookup (`findByPublicId` + `sanitizePublicReportRecord` in `src/lib/reports/public-report.ts`).
-- Implemented `/report/[publicId]` App Router page (`src/app/report/[publicId]/page.tsx`, `not-found.tsx`, `src/components/report/PublicReportView.tsx`), dynamic `generateMetadata()`, and `1200×630` PNG `opengraph-image.tsx`.
-- Integrated `ShareReportActions` (generated URL display, Copy Link, native Share with clipboard fallback, Open Report) into `SaveReportCard` and public report pages.
-- Added GitHub Actions CI workflow (`.github/workflows/ci.yml`) running `npm ci`, `npm run lint`, `npm run typecheck`, `npm test`, and `npm run build` on Node 22.
+**Hours worked:** 4
+
+**Shipped today:** Researched different LLM providers, their available API models, and token-based pricing structures. Studied how input tokens, output tokens, and monthly request volumes affect API costs. Explored workload scenarios and optimization techniques such as model downgrade, prompt caching, batch processing, model routing, and committed capacity.
+
+**Learned:** Understood how LLM API pricing differs across providers and how token usage, model selection, and workload requirements affect monthly spending.
+
+**Stuck on:** Comparing pricing across providers and deciding how to represent different workload types, model tiers, and quality requirements consistently.
+
+**Tomorrow:** Finalize workload inputs and model pricing data, then start implementing the cost calculation engine.
+
+## Day 3 — 2026-12-13
+
+**Hours worked:** 5
+**Shipped today:** Developed the core cost calculation and optimization logic. Implemented Gemini-powered natural-language workload extraction, structured output validation using Zod, and a review process for extracted information. Connected workload data to cost analysis and optimization recommendations. Added API rate limiting and daily Gemini budget controls.
+
+**Learned:** Understood how AI-based extraction and deterministic calculations work together. Learned how model pricing, token usage, and optimization strategies affect estimated costs.
+
+**Stuck on:** Handling incomplete workload information, unknown model prices, and ensuring optimization calculations produce reliable savings estimates.
+
+**Tomorrow:** Improve data persistence, report management, and API reliability.
+
+## Day 4 — 2026-12-14
+
+**Hours worked:** 8
+
+**Shipped today:** Integrated Supabase PostgreSQL for report persistence and implemented server-side report recalculation. Added Gmail SMTP email delivery using Nodemailer, public report sharing, sanitized report data, and dynamic Open Graph previews. Improved database-backed rate limiting and Gemini budget reservation and reconciliation. Worked on GitHub Actions CI checks.
+
+**Learned:** Understood database persistence, server-side validation, secure public report sharing, email delivery, and automated testing workflows.
+
+**Stuck on:** Handling email delivery failures, maintaining reliable database operations, and managing locally stored workspace data alongside server-persisted reports.
+
+**Tomorrow:** Improve the application interface, test workload workflows, and prepare for deployment verification.
+
+## Day 5 — 2026-12-15
+
+**Hours worked:** 5
+
+**Shipped today:** Redesigned the SpendLens interface and improved navigation, workload management, manual workload creation, Gemini extraction, analysis, and report pages. Audited workload intake against project requirements and improved task types, quality requirements, model selection, multi-workload support, and draft persistence. Automated verification passed: lint, typecheck, 101 tests, and production build. Recorded a project walkthrough and expanded the technical architecture documentation.
+
+**Learned:** Understood the importance of connecting frontend workflows with backend functionality, validating real user inputs, and documenting architecture, security, and scalability decisions.
+
+**Stuck on:** Completing browser-based testing, checking responsive layouts, and verifying the latest changes on the live Vercel deployment. Browser automation was blocked by a Chrome debugging configuration issue.
+
+**Tomorrow:** Complete the final documentation review, push the remaining changes, redeploy on Vercel, and perform end-to-end testing.
