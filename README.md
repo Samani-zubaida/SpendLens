@@ -76,7 +76,7 @@
 
 ## Demo Video
 
-[Watch SpendLens Demo Walkthrough (Google Drive)](https://drive.google.com/drive/u/0/folders/1MmOIlXPffTqwH5u5WP8d6wZMRcl1ttlG)
+[Watch SpendLens Demo Walkthrough. Do download t,its quit large (Google Drive)](https://drive.google.com/drive/u/0/folders/1MmOIlXPffTqwH5u5WP8d6wZMRcl1ttlG)
 
 ---
 
