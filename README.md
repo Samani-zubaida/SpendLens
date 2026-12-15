@@ -76,7 +76,7 @@
 
 ## Demo Video
 
-[<!-- Add demo video link here -->](https://drive.google.com/drive/u/0/folders/1MmOIlXPffTqwH5u5WP8d6wZMRcl1ttlG)
+[Watch SpendLens Demo Walkthrough (Google Drive)](https://drive.google.com/drive/u/0/folders/1MmOIlXPffTqwH5u5WP8d6wZMRcl1ttlG)
 
 ---
 
@@ -241,7 +241,7 @@ SpendLens uses **Vitest** (`vitest run`) in a Node.js environment with mocked ex
 - **Verified Commands:**
   - `npm run lint` — Runs ESLint (`eslint-config-next` core-web-vitals + TypeScript rules).
   - `npm run typecheck` — Runs strict TypeScript checking (`tsc --noEmit`) with zero dependency on generated `.next` files.
-  - `npm test` — Runs the full Vitest suite (`15` test files, `94` tests covering schemas, catalog audits, engine math, caching/batch/routing/discount levers, AI intake review, persistent rate/budget guards, Gmail SMTP errors, report persistence isolation, public `/report/[publicId]` privacy, pre-stream 404 proxy logic, and Open Graph metadata).
+  - `npm test` — Runs the full Vitest suite (`16` test files, `105` tests covering schemas, catalog audits, engine math, caching/batch/routing/discount levers, Gemini extraction & error diagnostics, multi-page workspace state, persistent rate/budget guards, Gmail SMTP errors, report persistence isolation, public `/report/[publicId]` privacy, pre-stream 404 proxy logic, and Open Graph metadata).
   - `npm run build` — Runs the production Next.js Turbopack build (`cacheComponents: true`).
 - **GitHub Actions CI (`.github/workflows/ci.yml`):**
   - Triggers automatically on every `push` and `pull_request` targeting `main`.
@@ -251,10 +251,16 @@ SpendLens uses **Vitest** (`vitest run`) in a Node.js environment with mocked ex
 
 ## Project Documentation
 
-- [ARCHITECTURE.md](ARCHITECTURE.md) — System layers, security controls, public report privacy, and technical architecture.
+- [ARCHITECTURE.md](ARCHITECTURE.md) — System layers, diagrams, LLM bounds, scalability, security controls, and trade-offs.
 - [ENGINE_METHODOLOGY.md](ENGINE_METHODOLOGY.md) — Deterministic cost formulas, caching/batch compatibility rules, and lever stacking order.
-- [PRICING_SOURCES.md](PRICING_SOURCES.md) — Official provider pricing provenance and verification dates.
-- [MODEL_TIERS.md](MODEL_TIERS.md) — Quality-tier classification criteria (`high`, `balanced`, `economical`) and limitations.
-- [PROMPTS.md](PROMPTS.md) — Gemini structured extraction system prompt, JSON schema, and inference rules.
-- [TESTS.md](TESTS.md) — Detailed breakdown of all Vitest test suites.
-- [BUILD_LOG.md](BUILD_LOG.md) — Chronological Phase 1–7 implementation log.
+- [PRICING_SOURCES.md](PRICING_SOURCES.md) — Official provider pricing evidence audit (`2026-12-15`) and catalog methodology.
+- [MODEL_TIERS.md](MODEL_TIERS.md) — Quality-tier classification criteria (`high`, `balanced`, `economical`), task types, and limitations.
+- [PROMPTS.md](PROMPTS.md) — Gemini structured extraction system prompt, JSON schema, generation settings, and guardrails.
+- [TESTS.md](TESTS.md) — Detailed breakdown of all Vitest test suites (`16` files, `105` tests).
+- [BUILD_LOG.md](BUILD_LOG.md) — Chronological five-day implementation log (`2026-12-11` to `2026-12-15`).
+- [RETRO.md](RETRO.md) — Development retrospective and self-rating.
+- [GTM.md](GTM.md) — Zero-budget 30-day go-to-market plan and target audience strategy.
+- [UNIT_ECONOMICS.md](UNIT_ECONOMICS.md) — Hypothetical SaaS pricing, separated COGS, CAC scenarios, and `$1M` ARR model.
+- [CUSTOMER_CONVERSATIONS.md](CUSTOMER_CONVERSATIONS.md) — Customer discovery log (`1 of 3` genuine interviews completed).
+- [LANDING_COPY.md](LANDING_COPY.md) — Hero, supporting benefits, `MOCKED` social-proof placeholders, and five FAQs.
+- [METRICS.md](METRICS.md) — Proposed North Star metric, three input metrics, instrumentation plan, and pivot threshold.
